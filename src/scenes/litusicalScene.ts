@@ -471,6 +471,29 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
 
   window.addEventListener('resize', onWindowResize);
 
+  // Keyboard controls for state transitions
+  function onKeyDown(event: KeyboardEvent) {
+    if (stateActions.length === 0) return;
+    
+    switch (event.key) {
+      case 'ArrowUp':
+        event.preventDefault();
+        const nextState = (currentState + 1) % stateActions.length;
+        go(currentState, nextState, 0.5, easingFunctions.easeInOut);
+        console.log(`Arrow Up: Transitioning to State ${nextState}`);
+        break;
+        
+      case 'ArrowDown':
+        event.preventDefault();
+        const prevState = currentState === 0 ? stateActions.length - 1 : currentState - 1;
+        go(currentState, prevState, 0.5, easingFunctions.easeInOut);
+        console.log(`Arrow Down: Transitioning to State ${prevState}`);
+        break;
+    }
+  }
+
+  window.addEventListener('keydown', onKeyDown);
+
   // Expose the go function globally for testing
   (window as any).go = go;
   (window as any).easingFunctions = easingFunctions;
@@ -585,6 +608,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   console.log('Use go(fromIndex, toIndex, duration, easingFn) to transition between states');
   console.log('Available easing functions:', Object.keys(easingFunctions));
   console.log('Example: go(0, 1, 2.0, easingFunctions.easeInOut)');
+  console.log('Keyboard controls: Arrow Up/Down to cycle through states');
 
   // Start the animation
   animate();
