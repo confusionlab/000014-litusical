@@ -55,6 +55,18 @@ export function setupLighting(scene: THREE.Scene, model: THREE.Object3D, config:
     
     const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
     directionalLight.position.set(1, 1, 1);
+    // Enable and tune shadows for the default light
+    directionalLight.castShadow = true;
+    directionalLight.shadow.mapSize.set(2048, 2048);
+    // Configure shadow camera frustum for better quality
+    const d = 10;
+    const shadowCam = directionalLight.shadow.camera as THREE.OrthographicCamera;
+    shadowCam.left = -d;
+    shadowCam.right = d;
+    shadowCam.top = d;
+    shadowCam.bottom = -d;
+    shadowCam.near = 0.1;
+    shadowCam.far = 50;
     scene.add(directionalLight);
   } else {
     console.log('Using lights from GLB model:', lights);
@@ -66,6 +78,12 @@ export function setupLighting(scene: THREE.Scene, model: THREE.Object3D, config:
         const originalIntensity = child.intensity;
         child.intensity = originalIntensity / lightIntensityDivisor;
         console.log(`Light "${child.name || 'unnamed'}": ${originalIntensity} → ${child.intensity}`);
+        // Enable shadows for supported lights
+        if (child instanceof THREE.DirectionalLight || child instanceof THREE.SpotLight || child instanceof THREE.PointLight) {
+          child.castShadow = true;
+          child.shadow.mapSize.set(1024, 1024);
+          child.shadow.bias = -0.0001;
+        }
       }
     });
   }
@@ -113,6 +131,9 @@ export function setupModelMaterials(model: THREE.Object3D, config: ModelConfig =
   model.traverse((child) => {
     if (child instanceof THREE.Mesh) {
       child.visible = true;
+      // Enable shadow casting/receiving on all meshes
+      child.castShadow = true;
+      child.receiveShadow = true;
       // If the mesh has no material or transparent material, give it a basic material
       if (!child.material || (child.material as THREE.Material).transparent) {
         child.material = new THREE.MeshLambertMaterial(fallbackMaterial);

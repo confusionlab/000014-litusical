@@ -31,6 +31,9 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
 
   // Set up the renderer
   renderer.setSize(window.innerWidth, window.innerHeight);
+  // Enable shadow mapping for proper light shadows
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.setClearColor(0x222222); // Dark gray background
   container.appendChild(renderer.domElement);
 
