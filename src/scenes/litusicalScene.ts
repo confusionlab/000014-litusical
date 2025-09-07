@@ -54,13 +54,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   // Lighting will be added after checking if GLB contains lights
   const lightIntensityDivisor = 1000; // Divide GLB light intensity by this amount
 
-  // Add a test cube to verify rendering is working
-  const testGeometry = new THREE.BoxGeometry(0.5, 0.5, 0.5);
-  const testMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
-  const testCube = new THREE.Mesh(testGeometry, testMaterial);
-  testCube.position.set(2, 0, 0); // Position to the right of center
-  scene.add(testCube);
-  console.log('Added test cube at position:', testCube.position);
+  // Test cube removed for clean scene
 
   // State management
   let model: THREE.Object3D | null = null;
@@ -357,12 +351,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
             transparent: false
           });
         }
-        // Add wireframe for better visibility
-        const wireframe = new THREE.LineSegments(
-          new THREE.EdgesGeometry(child.geometry),
-          new THREE.LineBasicMaterial({ color: 0x00ff00 })
-        );
-        child.add(wireframe);
+        // Wireframe removed for clean appearance
       }
     });
     console.log('Model visibility set to:', model.visible);
@@ -453,11 +442,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
       mixer.update(deltaTime);
     }
 
-    // Rotate test cube to verify animation loop is working
-    const testCube = scene.children.find(child => child instanceof THREE.Mesh && child.material && (child.material as THREE.MeshBasicMaterial).color.getHex() === 0xff0000);
-    if (testCube) {
-      testCube.rotation.y += 0.01;
-    }
+    // Test cube rotation removed
 
     // Handle active transition
     if (activeTransition && activeTransition.isActive) {
