@@ -173,8 +173,8 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
       for (let i = 0; i < numStates; i++) {
         const frameTime = keyframeTimes[i];
         
-        // Use the original clip for each state
-        const action = mixer.clipAction(statesClip);
+        // Use a cloned clip per state so each action is independent
+        const action = mixer.clipAction(statesClip.clone());
         action.enabled = true;
         action.setLoop(THREE.LoopOnce, 1);
         action.clampWhenFinished = true;
@@ -364,16 +364,28 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
       return;
     }
 
+    // Cancel existing transition
+    if (activeTransition && activeTransition.isActive) {
+      console.log('Cancelling existing transition');
+      activeTransition.isActive = false;
+      activeTransition = null;
+    }
+
     // Ensure both actions are frozen at their target frame and playing for evaluation
-    const frameRate = 30;
     stateActions[fromIndex].timeScale = 0;
     stateActions[toIndex].timeScale = 0;
     stateActions[fromIndex].play();
     stateActions[toIndex].play();
 
-    // Reset all weights except from/to
-    stateActions.forEach((a, i) => {
-      if (i !== fromIndex && i !== toIndex) a.setEffectiveWeight(0);
+    // Initialize weights explicitly for directionality
+    stateActions.forEach((a) => a.setEffectiveWeight(0));
+    stateActions[fromIndex].setEffectiveWeight(1);
+    stateActions[toIndex].setEffectiveWeight(0);
+    console.log('Initialized weights:', {
+      fromIndex,
+      toIndex,
+      fromWeight: stateActions[fromIndex].getEffectiveWeight(),
+      toWeight: stateActions[toIndex].getEffectiveWeight()
     });
 
     // Create transition
