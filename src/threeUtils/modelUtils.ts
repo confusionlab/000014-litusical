@@ -45,28 +45,28 @@ export function analyzeModel(model: THREE.Object3D) {
  * Setup lighting for the scene based on model contents
  */
 export function setupLighting(scene: THREE.Scene, model: THREE.Object3D, config: ModelConfig = {}) {
-  const { lightIntensityDivisor = 1000 } = config;
+  const { lightIntensityDivisor = 250 } = config;
   const { lights } = analyzeModel(model);
   
   if (lights.length === 0) {
     console.log('No lights found in GLB, adding default lighting');
-    const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+    const ambientLight = new THREE.AmbientLight(0x404040, 10);
     scene.add(ambientLight);
     
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 2);
     directionalLight.position.set(1, 1, 1);
-    // Enable and tune shadows for the default light
-    directionalLight.castShadow = true;
-    directionalLight.shadow.mapSize.set(2048, 2048);
+    // Enable and tune shadows for the default light (DISABLED FOR NOW)
+    // directionalLight.castShadow = true;
+    // directionalLight.shadow.mapSize.set(2048, 2048);
     // Configure shadow camera frustum for better quality
-    const d = 10;
-    const shadowCam = directionalLight.shadow.camera as THREE.OrthographicCamera;
-    shadowCam.left = -d;
-    shadowCam.right = d;
-    shadowCam.top = d;
-    shadowCam.bottom = -d;
-    shadowCam.near = 0.1;
-    shadowCam.far = 50;
+    // const d = 10;
+    // const shadowCam = directionalLight.shadow.camera as THREE.OrthographicCamera;
+    // shadowCam.left = -d;
+    // shadowCam.right = d;
+    // shadowCam.top = d;
+    // shadowCam.bottom = -d;
+    // shadowCam.near = 0.1;
+    // shadowCam.far = 50;
     scene.add(directionalLight);
   } else {
     console.log('Using lights from GLB model:', lights);
@@ -78,12 +78,12 @@ export function setupLighting(scene: THREE.Scene, model: THREE.Object3D, config:
         const originalIntensity = child.intensity;
         child.intensity = originalIntensity / lightIntensityDivisor;
         console.log(`Light "${child.name || 'unnamed'}": ${originalIntensity} → ${child.intensity}`);
-        // Enable shadows for supported lights
-        if (child instanceof THREE.DirectionalLight || child instanceof THREE.SpotLight || child instanceof THREE.PointLight) {
-          child.castShadow = true;
-          child.shadow.mapSize.set(1024, 1024);
-          child.shadow.bias = -0.0001;
-        }
+        // Enable shadows for supported lights (DISABLED FOR NOW)
+        // if (child instanceof THREE.DirectionalLight || child instanceof THREE.SpotLight || child instanceof THREE.PointLight) {
+        //   child.castShadow = true;
+        //   child.shadow.mapSize.set(1024, 1024);
+        //   child.shadow.bias = -0.0001;
+        // }
       }
     });
   }
@@ -131,13 +131,27 @@ export function setupModelMaterials(model: THREE.Object3D, config: ModelConfig =
   model.traverse((child) => {
     if (child instanceof THREE.Mesh) {
       child.visible = true;
-      // Enable shadow casting/receiving on all meshes
-      child.castShadow = true;
-      child.receiveShadow = true;
-      // If the mesh has no material or transparent material, give it a basic material
-      if (!child.material || (child.material as THREE.Material).transparent) {
+      // Enable shadow casting/receiving on all meshes (DISABLED FOR NOW)
+      // child.castShadow = true;
+      // child.receiveShadow = true;
+      // Only provide a fallback if there is NO material at all
+      if (!child.material) {
         child.material = new THREE.MeshLambertMaterial(fallbackMaterial);
       }
+
+      // Ensure texture color spaces are correct without overriding glTF materials
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      materials.forEach((mat) => {
+        const material = mat as THREE.Material & { map?: THREE.Texture; emissiveMap?: THREE.Texture };
+        if (material && (material as any).map) {
+          ((material as any).map as THREE.Texture).colorSpace = THREE.SRGBColorSpace;
+          (material as any).map.needsUpdate = true;
+        }
+        if (material && (material as any).emissiveMap) {
+          ((material as any).emissiveMap as THREE.Texture).colorSpace = THREE.SRGBColorSpace;
+          (material as any).emissiveMap.needsUpdate = true;
+        }
+      });
     }
   });
   console.log('Model visibility set to:', model.visible);

@@ -30,11 +30,14 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   const renderer = new THREE.WebGLRenderer({ antialias: true });
 
   // Set up the renderer
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
   renderer.setSize(window.innerWidth, window.innerHeight);
-  // Enable shadow mapping for proper light shadows
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.setClearColor(0x222222); // Dark gray background
+  // Enable shadow mapping for proper light shadows (DISABLED FOR NOW)
+  // renderer.shadowMap.enabled = true;
+  // renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.setClearColor(0xffffff); // Dark gray background
   container.appendChild(renderer.domElement);
 
   // State management
