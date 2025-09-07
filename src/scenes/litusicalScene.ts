@@ -43,7 +43,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
 
   // Create a basic Three.js scene
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+  let camera: THREE.PerspectiveCamera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
 
   // Set up the renderer
@@ -58,6 +58,14 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
   directionalLight.position.set(1, 1, 1);
   scene.add(directionalLight);
+
+  // Add a test cube to verify rendering is working
+  const testGeometry = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+  const testMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+  const testCube = new THREE.Mesh(testGeometry, testMaterial);
+  testCube.position.set(2, 0, 0); // Position to the right of center
+  scene.add(testCube);
+  console.log('Added test cube at position:', testCube.position);
 
   // State management
   let model: THREE.Object3D | null = null;
@@ -75,6 +83,51 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     const gltf = await loader.loadAsync(assets.resolve('animation.glb'));
     model = gltf.scene;
     scene.add(model);
+    
+    console.log('Model added to scene. Scene children count:', scene.children.length);
+    console.log('Model children count:', model.children.length);
+    
+    // Debug: List all objects in the model
+    const allObjects: string[] = [];
+    model.traverse((child) => {
+      allObjects.push(`${child.name || 'unnamed'} (${child.constructor.name})`);
+    });
+    console.log('All objects in model:', allObjects);
+    
+    // Look for the Blender camera
+    const blenderCamera = model.getObjectByName('Camera');
+    if (blenderCamera && blenderCamera instanceof THREE.Camera) {
+      console.log('Found Blender camera, using it instead of default camera');
+      console.log('Blender camera position BEFORE assignment:', blenderCamera.position);
+      console.log('Blender camera rotation BEFORE assignment:', blenderCamera.rotation);
+      
+      // Remove the default camera from the scene
+      scene.remove(camera);
+      
+      // Use the Blender camera and preserve its transformation
+      camera = blenderCamera as THREE.PerspectiveCamera;
+      
+      console.log('Camera position AFTER assignment:', camera.position);
+      console.log('Camera rotation AFTER assignment:', camera.rotation);
+      
+      // Ensure the camera is properly configured
+      if (camera instanceof THREE.PerspectiveCamera) {
+        console.log('Blender camera FOV:', camera.fov);
+        console.log('Blender camera near:', camera.near);
+        console.log('Blender camera far:', camera.far);
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+      }
+      
+      scene.add(camera);
+      console.log('Blender camera added to scene with preserved position and rotation');
+    } else {
+      console.log('No Blender camera found, using default camera');
+      // Set default camera position only if no Blender camera
+      camera.position.set(0, 0, 5);
+      camera.lookAt(0, 0, 0);
+      console.log('Set default camera position to (0, 0, 5)');
+    }
 
     // Initialize mixer after model is loaded
     mixer = new THREE.AnimationMixer(model);
@@ -162,19 +215,45 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     
     console.log('Model bounding box:', { center, size });
     
+    // Reset model position and scale first
+    model.position.set(0, 0, 0);
+    model.scale.set(1, 1, 1);
+    
     // Center the model
     model.position.sub(center);
     
-    // Scale the model to fit in view
+    // Scale the model to fit in view - make it more visible
     const maxDim = Math.max(size.x, size.y, size.z);
-    const scale = 2 / maxDim;
+    let scale = 1;
+    if (maxDim > 0) {
+      scale = 3 / maxDim; // Increased scale factor for better visibility
+    }
     model.scale.setScalar(scale);
     
     console.log('Model positioned at:', model.position);
     console.log('Model scale:', model.scale);
+    console.log('Model visible:', model.visible);
 
-    // Ensure model is visible
+    // Ensure model is visible and has proper materials
     model.visible = true;
+    model.traverse((child) => {
+      if (child instanceof THREE.Mesh) {
+        child.visible = true;
+        // If the mesh has no material or transparent material, give it a basic material
+        if (!child.material || (child.material as THREE.Material).transparent) {
+          child.material = new THREE.MeshLambertMaterial({ 
+            color: 0x888888,
+            transparent: false
+          });
+        }
+        // Add wireframe for better visibility
+        const wireframe = new THREE.LineSegments(
+          new THREE.EdgesGeometry(child.geometry),
+          new THREE.LineBasicMaterial({ color: 0x00ff00 })
+        );
+        child.add(wireframe);
+      }
+    });
     console.log('Model visibility set to:', model.visible);
 
     console.log('GLB model loaded successfully');
@@ -219,8 +298,10 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     console.log(`Transitioning from State ${fromIndex} to State ${toIndex} over ${duration}s`);
   }
 
-  // Position the camera
-  camera.position.z = 5;
+  // Camera positioning is now handled in the model loading section above
+  console.log('Final camera position:', camera.position);
+  console.log('Final camera rotation:', camera.rotation);
+  console.log('Camera type:', camera.constructor.name);
 
   // Animation loop
   function animate() {
@@ -232,6 +313,12 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     // Update animation mixer
     if (mixer) {
       mixer.update(deltaTime);
+    }
+
+    // Rotate test cube to verify animation loop is working
+    const testCube = scene.children.find(child => child instanceof THREE.Mesh && child.material && (child.material as THREE.MeshBasicMaterial).color.getHex() === 0xff0000);
+    if (testCube) {
+      testCube.rotation.y += 0.01;
     }
 
     // Handle active transition
