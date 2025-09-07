@@ -51,13 +51,8 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   renderer.setClearColor(0x222222); // Dark gray background
   container.appendChild(renderer.domElement);
 
-  // Add some lighting
-  const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
-  scene.add(ambientLight);
-  
-  const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-  directionalLight.position.set(1, 1, 1);
-  scene.add(directionalLight);
+  // Lighting will be added after checking if GLB contains lights
+  const lightIntensityDivisor = 1000; // Divide GLB light intensity by this amount
 
   // Add a test cube to verify rendering is working
   const testGeometry = new THREE.BoxGeometry(0.5, 0.5, 0.5);
@@ -90,14 +85,47 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     // Debug: List all objects in the model
     const allObjects: string[] = [];
     const animatedObjects: string[] = [];
+    const lights: string[] = [];
+    const cameras: string[] = [];
     model.traverse((child) => {
       allObjects.push(`${child.name || 'unnamed'} (${child.constructor.name})`);
       if (child.animations && child.animations.length > 0) {
         animatedObjects.push(`${child.name || 'unnamed'} has ${child.animations.length} animations`);
       }
+      if (child instanceof THREE.Light) {
+        lights.push(`${child.name || 'unnamed'} (${child.constructor.name})`);
+      }
+      if (child instanceof THREE.Camera) {
+        cameras.push(`${child.name || 'unnamed'} (${child.constructor.name})`);
+      }
     });
     console.log('All objects in model:', allObjects);
     console.log('Animated objects:', animatedObjects);
+    console.log('Lights in model:', lights);
+    console.log('Cameras in model:', cameras);
+    
+    // Only add default lighting if no lights exist in the GLB
+    if (lights.length === 0) {
+      console.log('No lights found in GLB, adding default lighting');
+      const ambientLight = new THREE.AmbientLight(0x404040, 0.6);
+      scene.add(ambientLight);
+      
+      const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+      directionalLight.position.set(1, 1, 1);
+      scene.add(directionalLight);
+    } else {
+      console.log('Using lights from GLB model:', lights);
+      console.log(`Dividing light intensities by ${lightIntensityDivisor}`);
+      
+      // Adjust intensity of all lights from GLB
+      model.traverse((child) => {
+        if (child instanceof THREE.Light) {
+          const originalIntensity = child.intensity;
+          child.intensity = originalIntensity / lightIntensityDivisor;
+          console.log(`Light "${child.name || 'unnamed'}": ${originalIntensity} → ${child.intensity}`);
+        }
+      });
+    }
     
     // Check if the model itself has animations
     console.log('Model animations:', model.animations ? model.animations.length : 'none');
