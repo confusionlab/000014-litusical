@@ -140,23 +140,29 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
       // Remove the default camera from the scene
       scene.remove(camera);
       
-      // Use the Blender camera and preserve its transformation
+      // Use the Blender camera and preserve ALL its properties
       camera = blenderCamera as THREE.PerspectiveCamera;
       
       console.log('Camera position AFTER assignment:', camera.position);
       console.log('Camera rotation AFTER assignment:', camera.rotation);
       
-      // Ensure the camera is properly configured
+      // Preserve Blender camera settings completely
       if (camera instanceof THREE.PerspectiveCamera) {
-        console.log('Blender camera FOV:', camera.fov);
-        console.log('Blender camera near:', camera.near);
-        console.log('Blender camera far:', camera.far);
+        console.log('Blender camera original settings:');
+        console.log('  - FOV:', camera.fov);
+        console.log('  - Near:', camera.near);
+        console.log('  - Far:', camera.far);
+        console.log('  - Zoom:', camera.zoom);
+        
+        // Only update aspect ratio for window resize, preserve everything else
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
+        
+        console.log('Blender camera settings preserved (only aspect ratio updated)');
       }
       
-      scene.add(camera);
-      console.log('Blender camera added to scene with preserved position and rotation');
+      // Keep Blender camera under the GLB model so animation tracks bind correctly
+      console.log('Keeping Blender camera under GLB model for animation binding');
     } else {
       console.log('No Blender camera found, using default camera');
       // Set default camera position only if no Blender camera
