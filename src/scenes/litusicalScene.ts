@@ -89,10 +89,18 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     
     // Debug: List all objects in the model
     const allObjects: string[] = [];
+    const animatedObjects: string[] = [];
     model.traverse((child) => {
       allObjects.push(`${child.name || 'unnamed'} (${child.constructor.name})`);
+      if (child.animations && child.animations.length > 0) {
+        animatedObjects.push(`${child.name || 'unnamed'} has ${child.animations.length} animations`);
+      }
     });
     console.log('All objects in model:', allObjects);
+    console.log('Animated objects:', animatedObjects);
+    
+    // Check if the model itself has animations
+    console.log('Model animations:', model.animations ? model.animations.length : 'none');
     
     // Look for the Blender camera
     const blenderCamera = model.getObjectByName('Camera');
@@ -153,34 +161,100 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
       console.log('Found States clip with', statesClip.duration, 'seconds duration');
       console.log('States clip tracks:', statesClip.tracks.length);
       
-      // Calculate number of states based on duration and frame rate
-      // Assuming 30fps, each frame is 1/30 seconds
-      const frameRate = 30;
-      const numStates = Math.floor(statesClip.duration * frameRate);
+      // Determine states from actual keyframe times on the first track
+      const firstTrack = statesClip.tracks[0];
+      const keyframeTimes = firstTrack?.times ?? [];
+      const numStates = keyframeTimes.length;
       
-      console.log('Creating', numStates, 'state clips');
+      console.log('Creating', numStates, 'state clips from keyframes');
+      console.log('Keyframe times:', keyframeTimes);
       
-      // Create individual clips for each state
+      // Create actions for each keyframe/state using the original clip
       for (let i = 0; i < numStates; i++) {
-        const startTime = i / frameRate;
-        const endTime = (i + 1) / frameRate;
+        const frameTime = keyframeTimes[i];
         
-        // Create a subclip for this state
-        const stateClip = THREE.AnimationUtils.subclip(
-          statesClip,
-          `State_${i}`,
-          startTime,
-          endTime
-        );
+        // Use the original clip for each state
+        const action = mixer.clipAction(statesClip);
+        action.enabled = true;
+        action.setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
         
-        stateClips.push(stateClip);
+        // Freeze action at the desired frame by playing with timeScale=0
+        action.time = frameTime;
+        action.timeScale = 0; // freeze
+        action.play();
         
-        // Create action for this state
-        const action = mixer.clipAction(stateClip);
-        action.setEffectiveWeight(0); // Start with weight 0
-        action.paused = true; // Keep paused
-        action.time = 0; // Set to frame 0 of the subclip
+        // Start with zero weight; weights will be blended externally
+        action.setEffectiveWeight(0);
+        
+        // Debug: Log keyframe data for this state
+        console.log(`=== State ${i} Keyframe Analysis (time: ${frameTime}) ===`);
+        const clip = action.getClip();
+        console.log(`Clip: ${clip.name}, Duration: ${clip.duration}, Tracks: ${clip.tracks.length}`);
+        
+        clip.tracks.forEach((track, trackIndex) => {
+          console.log(`Track ${trackIndex}: ${track.name}`);
+          console.log(`  - Track type: ${track.constructor.name}`);
+          console.log(`  - Times: [${track.times.slice(0, 5).join(', ')}${track.times.length > 5 ? '...' : ''}] (${track.times.length} total)`);
+          console.log(`  - Values: [${track.values.slice(0, 10).join(', ')}${track.values.length > 10 ? '...' : ''}] (${track.values.length} total)`);
+          
+          // Determine the correct number of values per keyframe based on track type
+          let valuesPerKeyframe = 1;
+          if (track.name.includes('.position') || track.name.includes('.scale')) {
+            valuesPerKeyframe = 3; // x, y, z
+          } else if (track.name.includes('.quaternion')) {
+            valuesPerKeyframe = 4; // x, y, z, w (quaternion)
+          } else if (track.name.includes('.morphTargetInfluences')) {
+            valuesPerKeyframe = track.values.length / track.times.length; // Variable based on morph targets
+          }
+          
+          console.log(`  - Values per keyframe: ${valuesPerKeyframe}`);
+          console.log(`  - Total keyframes: ${track.times.length}`);
+          
+          // Find the closest keyframe to our frame time
+          let closestIndex = -1;
+          let closestTime = Infinity;
+          for (let j = 0; j < track.times.length; j++) {
+            const timeDiff = Math.abs(track.times[j] - frameTime);
+            if (timeDiff < closestTime) {
+              closestTime = timeDiff;
+              closestIndex = j;
+            }
+          }
+          
+          if (closestIndex >= 0) {
+            const keyframeTime = track.times[closestIndex];
+            const startValueIndex = closestIndex * valuesPerKeyframe;
+            const endValueIndex = startValueIndex + valuesPerKeyframe;
+            const keyframeValues = track.values.slice(startValueIndex, endValueIndex);
+            
+            console.log(`  - Closest keyframe to time ${frameTime}: index ${closestIndex}, time ${keyframeTime}`);
+            console.log(`  - Keyframe values: [${keyframeValues.join(', ')}]`);
+            
+            // Show formatted values based on track type
+            if (track.name.includes('.position')) {
+              console.log(`  - Position at frame ${i}: x=${keyframeValues[0]}, y=${keyframeValues[1]}, z=${keyframeValues[2]}`);
+            } else if (track.name.includes('.quaternion')) {
+              console.log(`  - Rotation at frame ${i}: x=${keyframeValues[0]}, y=${keyframeValues[1]}, z=${keyframeValues[2]}, w=${keyframeValues[3]}`);
+            } else if (track.name.includes('.scale')) {
+              console.log(`  - Scale at frame ${i}: x=${keyframeValues[0]}, y=${keyframeValues[1]}, z=${keyframeValues[2]}`);
+            } else if (track.name.includes('.morphTargetInfluences')) {
+              console.log(`  - Morph targets at frame ${i}: [${keyframeValues.join(', ')}]`);
+            }
+          } else {
+            console.log(`  - No keyframes found near time ${frameTime}`);
+          }
+        });
+        
         stateActions.push(action);
+        
+        console.log(`Created State ${i} action:`, {
+          name: action.getClip().name,
+          frameTime: frameTime,
+          weight: action.getEffectiveWeight(),
+          enabled: action.enabled,
+          time: action.time
+        });
       }
       
       // Set initial state (State 1)
@@ -193,6 +267,9 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
         currentState = 0;
         console.log('Set initial state to State 0 (only one state available)');
       }
+      
+      console.log('State system ready. Total states:', stateActions.length);
+      console.log('Initial state weights:', stateActions.map((action, i) => ({ state: i, weight: action.getEffectiveWeight() })));
       
     } else {
       console.warn('No suitable animation clip found or mixer not available');
@@ -270,8 +347,15 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
 
   // State transition function
   function go(fromIndex: number, toIndex: number, duration: number = 1.0, easingFn: EasingFunction = easingFunctions.easeInOut): void {
-    if (!stateActions.length || fromIndex < 0 || toIndex < 0 || fromIndex >= stateActions.length || toIndex >= stateActions.length) {
-      console.warn('Invalid state indices for transition');
+    console.log('go() called with:', { fromIndex, toIndex, duration, stateActionsLength: stateActions.length });
+
+    if (!stateActions.length) {
+      console.warn('No state actions available. States may not have been created properly.');
+      return;
+    }
+
+    if (fromIndex < 0 || toIndex < 0 || fromIndex >= stateActions.length || toIndex >= stateActions.length) {
+      console.warn('Invalid state indices for transition. Available states: 0 to', stateActions.length - 1);
       return;
     }
 
@@ -280,12 +364,19 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
       return;
     }
 
-    // Cancel any active transition
-    if (activeTransition) {
-      activeTransition.isActive = false;
-    }
+    // Ensure both actions are frozen at their target frame and playing for evaluation
+    const frameRate = 30;
+    stateActions[fromIndex].timeScale = 0;
+    stateActions[toIndex].timeScale = 0;
+    stateActions[fromIndex].play();
+    stateActions[toIndex].play();
 
-    // Create new transition
+    // Reset all weights except from/to
+    stateActions.forEach((a, i) => {
+      if (i !== fromIndex && i !== toIndex) a.setEffectiveWeight(0);
+    });
+
+    // Create transition
     activeTransition = {
       fromIndex,
       toIndex,
@@ -296,6 +387,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     };
 
     console.log(`Transitioning from State ${fromIndex} to State ${toIndex} over ${duration}s`);
+    console.log('Current state actions:', stateActions.map((action, i) => ({ index: i, weight: action.getEffectiveWeight() })));
   }
 
   // Camera positioning is now handled in the model loading section above
@@ -346,6 +438,11 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
         
         stateActions[activeTransition.fromIndex].setEffectiveWeight(fromWeight);
         stateActions[activeTransition.toIndex].setEffectiveWeight(toWeight);
+        
+        // Debug: Log weight changes every 10 frames
+        if (Math.floor(transitionProgress * 100) % 10 === 0) {
+          console.log(`Transition progress: ${(transitionProgress * 100).toFixed(1)}% - Weights: State ${activeTransition.fromIndex}=${fromWeight.toFixed(3)}, State ${activeTransition.toIndex}=${toWeight.toFixed(3)}`);
+        }
       }
     }
 
@@ -367,6 +464,110 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   (window as any).easingFunctions = easingFunctions;
   (window as any).currentState = () => currentState;
   (window as any).numStates = () => stateActions.length;
+  (window as any).debugStates = () => {
+    console.log('State Debug Info:');
+    console.log('- Total states:', stateActions.length);
+    console.log('- Current state:', currentState);
+    console.log('- Active transition:', activeTransition);
+    console.log('- State weights:', stateActions.map((action, i) => ({ state: i, weight: action.getEffectiveWeight() })));
+  };
+  
+  (window as any).testState = (stateIndex: number) => {
+    if (stateIndex < 0 || stateIndex >= stateActions.length) {
+      console.warn('Invalid state index. Available states: 0 to', stateActions.length - 1);
+      return;
+    }
+
+    // Zero all weights
+    stateActions.forEach((action) => action.setEffectiveWeight(0));
+
+    // Freeze and play the requested state for evaluation
+    const frameRate = 30;
+    stateActions[stateIndex].timeScale = 0;
+    stateActions[stateIndex].play();
+    stateActions[stateIndex].setEffectiveWeight(1);
+
+    // Force mixer update
+    if (mixer) mixer.update(0.016);
+
+    currentState = stateIndex;
+    console.log(`Manually set to State ${stateIndex}`);
+    console.log('State weights:', stateActions.map((action, i) => ({ state: i, weight: action.getEffectiveWeight() })));
+  };
+  
+  (window as any).testAnimation = () => {
+    console.log('Testing if animation works by playing the original clip...');
+    if (mixer && stateActions.length > 0) {
+      // Create a test action to play the full animation
+      const testAction = mixer.clipAction(stateActions[0].getClip());
+      testAction.reset();
+      testAction.setLoop(THREE.LoopOnce, 1);
+      testAction.clampWhenFinished = true;
+      testAction.play();
+      
+      console.log('Playing test animation. Check if model moves...');
+      
+      // Stop after 2 seconds
+      setTimeout(() => {
+        testAction.stop();
+        console.log('Test animation stopped');
+      }, 2000);
+    } else {
+      console.warn('No mixer or actions available for testing');
+    }
+  };
+  
+  (window as any).testFrame = (frameNumber: number) => {
+    console.log(`Testing frame ${frameNumber}...`);
+    if (mixer && stateActions.length > 0) {
+      const frameRate = 30;
+      const frameTime = frameNumber / frameRate;
+
+      // Zero all weights and stop evaluation on others
+      stateActions.forEach((a) => {
+        a.setEffectiveWeight(0);
+      });
+
+      // Use the first action's clip to evaluate a frozen pose at frameTime
+      const a = stateActions[0];
+      a.time = frameTime;
+      a.timeScale = 0;
+      a.play();
+      a.setEffectiveWeight(1);
+
+      if (mixer) mixer.update(0.016);
+      console.log(`Set to frame ${frameNumber} (time: ${frameTime})`);
+    } else {
+      console.warn('No mixer or actions available for testing');
+    }
+  };
+  
+  (window as any).checkKeyframes = () => {
+    console.log('Checking available keyframes in animation...');
+    if (stateActions.length > 0) {
+      const clip = stateActions[0].getClip();
+      console.log('Animation clip:', clip.name);
+      console.log('Duration:', clip.duration);
+      console.log('Tracks:', clip.tracks.length);
+      
+      if (clip.tracks.length > 0) {
+        const firstTrack = clip.tracks[0];
+        console.log('First track:', firstTrack.name);
+        console.log('Keyframe times:', firstTrack.times.slice(0, 10)); // First 10 keyframes
+        console.log('Total keyframes:', firstTrack.times.length);
+        
+        // Check if our frame times match any keyframe times
+        const frameRate = 30;
+        for (let i = 0; i < 5; i++) {
+          const frameTime = i / frameRate;
+          const closestKeyframe = firstTrack.times.find(time => Math.abs(time - frameTime) < 0.001);
+          console.log(`Frame ${i} (time ${frameTime}): closest keyframe at ${closestKeyframe || 'none'}`);
+        }
+      }
+    } else {
+      console.warn('No actions available for keyframe checking');
+    }
+  };
 
   console.log('State animation system ready!');
   console.log('Use go(fromIndex, toIndex, duration, easingFn) to transition between states');
