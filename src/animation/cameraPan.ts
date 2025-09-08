@@ -192,12 +192,13 @@ export class CameraPanController {
     const verticalDelta = deltaY * this.config.sensitivity * (this.config.invertVertical ? -1 : 1);
 
     // Update target rotation based on mouse position relative to screen center
+    // Invert the rotation to work correctly with positive zDepth
     if (this.config.enableHorizontalRotation) {
-      this.targetRotation.y = horizontalDelta;
+      this.targetRotation.y = -horizontalDelta;
     }
     
     if (this.config.enableVerticalRotation) {
-      this.targetRotation.x = verticalDelta;
+      this.targetRotation.x = -verticalDelta;
       
       // Clamp vertical rotation
       this.targetRotation.x = Math.max(
