@@ -67,7 +67,7 @@ export class CameraPanController {
       invertHorizontal: config.invertHorizontal ?? false,
       invertVertical: config.invertVertical ?? false,
       enableGyroscope: config.enableGyroscope ?? true,
-      gyroscopeSensitivity: config.gyroscopeSensitivity ?? 1.0,
+      gyroscopeSensitivity: config.gyroscopeSensitivity ?? 50.0,
     };
 
     // Create three-layer hierarchy: cameraTransform -> cameraAnchor -> camera
@@ -547,6 +547,21 @@ export class CameraPanController {
   public resetGyroscopeBase(): void {
     this.baseOrientation.set(0, 0, 0);
     console.log('Gyroscope base orientation reset');
+  }
+
+  /**
+   * Set gyroscope sensitivity
+   */
+  public setGyroscopeSensitivity(sensitivity: number): void {
+    this.config.gyroscopeSensitivity = sensitivity;
+    console.log('Gyroscope sensitivity set to:', sensitivity);
+  }
+
+  /**
+   * Get current gyroscope sensitivity
+   */
+  public getGyroscopeSensitivity(): number {
+    return this.config.gyroscopeSensitivity;
   }
 
   /**
