@@ -156,6 +156,40 @@ export class CameraPanController {
     this.isEnabled = true;
     this.setupEventListeners();
     console.log('Camera pan controls enabled');
+    
+    // Auto-enable gyroscope on mobile devices if supported
+    if (this.gyroscopeSupported && this.config.enableGyroscope) {
+      this.autoEnableGyroscope();
+    }
+  }
+
+  /**
+   * Auto-enable gyroscope with user interaction prompt
+   */
+  private autoEnableGyroscope(): void {
+    // Create a simple prompt for gyroscope permission
+    const enableGyro = () => {
+      this.enableGyroscope().then(success => {
+        if (success) {
+          console.log('Gyroscope auto-enabled successfully');
+        } else {
+          console.log('Gyroscope auto-enable failed, using mouse controls');
+        }
+      });
+    };
+
+    // Try to enable immediately (works on some devices)
+    enableGyro();
+    
+    // Also add a click listener to the document for permission request
+    const clickHandler = () => {
+      enableGyro();
+      document.removeEventListener('click', clickHandler);
+      document.removeEventListener('touchstart', clickHandler);
+    };
+    
+    document.addEventListener('click', clickHandler);
+    document.addEventListener('touchstart', clickHandler);
   }
 
   /**
@@ -191,9 +225,12 @@ export class CameraPanController {
     try {
       // Request permission for device orientation
       if ('requestPermission' in DeviceOrientationEvent) {
+        console.log('Requesting gyroscope permission...');
         const permission = await (DeviceOrientationEvent as any).requestPermission();
+        console.log('Gyroscope permission result:', permission);
         return permission === 'granted';
       }
+      console.log('Gyroscope permission not required on this device');
       return true; // Permission not required
     } catch (error) {
       console.warn('Failed to request gyroscope permission:', error);
@@ -385,6 +422,13 @@ export class CameraPanController {
       console.log('Gyroscope permission denied');
       return false;
     }
+  }
+
+  /**
+   * Request gyroscope permission manually (call this on user interaction)
+   */
+  public async requestGyroscopePermissionPublic(): Promise<boolean> {
+    return await this.requestGyroscopePermission();
   }
 
   /**
