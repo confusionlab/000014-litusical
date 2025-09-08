@@ -19,7 +19,8 @@ import {
   updateStateWeightsExponential,
   goToState,
   createDebugUtils,
-  setupKeyboardControls
+  setupKeyboardControls,
+  StateManager
 } from '../threeUtils';
 import { CameraPanController, createCameraPanController, DEFAULT_CAMERA_PAN_CONFIG } from '../animation/cameraPan';
 
@@ -46,8 +47,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   let model: THREE.Object3D | null = null;
   let mixer: THREE.AnimationMixer | null = null;
   let stateActions: THREE.AnimationAction[] = [];
-  let currentState = 0;
-  let targetState = 0;
+  let stateManager: StateManager | null = null;
   let activeTransition: StateTransition | null = null;
   let camera: THREE.PerspectiveCamera;
   let cameraPanController: CameraPanController | null = null;
@@ -137,7 +137,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     
     if (statesClip && mixer) {
       stateActions = createStateActions(mixer, statesClip);
-      currentState = setInitialState(stateActions);
+      stateManager = new StateManager(stateActions, 0, 1.0); // speed = 1.0 (5x slower)
     } else {
       throw new Error('No suitable animation clip found or mixer not available');
     }
@@ -156,12 +156,13 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
 
   // Target state management functions
   function setTargetState(newTargetState: number): void {
-    targetState = newTargetState;
-    console.log(`Target state set to: ${targetState}`);
+    if (stateManager) {
+      stateManager.setTargetState(newTargetState);
+    }
   }
 
   function getCurrentState(): number {
-    return currentState;
+    return stateManager ? stateManager.getCurrentState() : 0;
   }
 
   // Animation loop
@@ -181,15 +182,9 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
       cameraPanController.update();
     }
 
-    // Update state weights using exponential easing towards target state
-    if (stateActions.length > 0) {
-      currentState = updateStateWeightsExponential(
-        currentState,
-        targetState,
-        stateActions,
-        deltaTime,
-        1.0 // speed parameter (5x slower than before)
-      );
+    // Update state manager (handles exponential easing)
+    if (stateManager) {
+      stateManager.update(deltaTime);
     }
 
     // Render the scene
@@ -215,17 +210,22 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   const debugUtils = createDebugUtils(
     stateActions,
     mixer,
-    () => currentState,
-    (state: number) => { currentState = state; }
+    () => stateManager ? stateManager.getCurrentState() : 0,
+    (state: number) => { 
+      if (stateManager) {
+        stateManager.setTargetState(state);
+      }
+    }
   );
 
   // Expose functions globally for testing
   (window as any).setTargetState = setTargetState;
   (window as any).getCurrentState = getCurrentState;
   (window as any).easingFunctions = easingFunctions;
-  (window as any).currentState = () => currentState;
-  (window as any).targetState = () => targetState;
-  (window as any).numStates = () => stateActions.length;
+  (window as any).currentState = () => stateManager ? stateManager.getCurrentState() : 0;
+  (window as any).targetState = () => stateManager ? stateManager.getTargetState() : 0;
+  (window as any).numStates = () => stateManager ? stateManager.getStateCount() : 0;
+  (window as any).stateManager = stateManager;
   (window as any).debugStates = debugUtils.debugStates;
   (window as any).testState = debugUtils.testState;
   (window as any).testAnimation = debugUtils.testAnimation;

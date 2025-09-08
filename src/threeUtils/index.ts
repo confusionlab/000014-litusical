@@ -5,3 +5,4 @@ export * from './modelUtils';
 export * from './cameraUtils';
 export * from './animationUtils';
 export * from './controls';
+export * from './StateManager';
