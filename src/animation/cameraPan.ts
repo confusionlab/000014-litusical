@@ -167,29 +167,99 @@ export class CameraPanController {
    * Auto-enable gyroscope with user interaction prompt
    */
   private autoEnableGyroscope(): void {
-    // Create a simple prompt for gyroscope permission
-    const enableGyro = () => {
-      this.enableGyroscope().then(success => {
-        if (success) {
-          console.log('Gyroscope auto-enabled successfully');
-        } else {
-          console.log('Gyroscope auto-enable failed, using mouse controls');
-        }
-      });
-    };
+    // Create a start button for gyroscope permission
+    this.createGyroscopeStartButton();
+  }
 
-    // Try to enable immediately (works on some devices)
-    enableGyro();
-    
-    // Also add a click listener to the document for permission request
-    const clickHandler = () => {
-      enableGyro();
-      document.removeEventListener('click', clickHandler);
-      document.removeEventListener('touchstart', clickHandler);
-    };
-    
-    document.addEventListener('click', clickHandler);
-    document.addEventListener('touchstart', clickHandler);
+  /**
+   * Create a start button for gyroscope permission on mobile devices
+   */
+  private createGyroscopeStartButton(): void {
+    // Check if we're on a mobile device
+    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    if (!isMobile) {
+      console.log('Not on mobile device, skipping gyroscope start button');
+      return;
+    }
+
+    // Create the start button
+    const startButton = document.createElement('button');
+    startButton.textContent = 'Start Gyroscope Experience';
+    startButton.style.cssText = `
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 10000;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      border: none;
+      border-radius: 25px;
+      padding: 20px 40px;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+      transition: all 0.3s ease;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    `;
+
+    // Add hover effect
+    startButton.addEventListener('mouseenter', () => {
+      startButton.style.transform = 'translate(-50%, -50%) scale(1.05)';
+      startButton.style.boxShadow = '0 12px 40px rgba(0, 0, 0, 0.4)';
+    });
+
+    startButton.addEventListener('mouseleave', () => {
+      startButton.style.transform = 'translate(-50%, -50%) scale(1)';
+      startButton.style.boxShadow = '0 8px 32px rgba(0, 0, 0, 0.3)';
+    });
+
+    // Handle button click
+    startButton.addEventListener('click', async () => {
+      console.log('Start button clicked, requesting gyroscope permission...');
+      
+      // Show loading state
+      startButton.textContent = 'Requesting Permission...';
+      startButton.style.opacity = '0.7';
+      startButton.disabled = true;
+
+      try {
+        const success = await this.enableGyroscope();
+        if (success) {
+          console.log('Gyroscope enabled successfully');
+          startButton.textContent = 'Gyroscope Active!';
+          startButton.style.background = 'linear-gradient(135deg, #4CAF50 0%, #45a049 100%)';
+          
+          // Remove button after a short delay
+          setTimeout(() => {
+            startButton.remove();
+          }, 1500);
+        } else {
+          console.log('Gyroscope permission denied, using mouse controls');
+          startButton.textContent = 'Using Mouse Controls';
+          startButton.style.background = 'linear-gradient(135deg, #ff9800 0%, #f57c00 100%)';
+          
+          // Remove button after a short delay
+          setTimeout(() => {
+            startButton.remove();
+          }, 2000);
+        }
+      } catch (error) {
+        console.error('Error enabling gyroscope:', error);
+        startButton.textContent = 'Error - Using Mouse Controls';
+        startButton.style.background = 'linear-gradient(135deg, #f44336 0%, #d32f2f 100%)';
+        
+        // Remove button after a short delay
+        setTimeout(() => {
+          startButton.remove();
+        }, 2000);
+      }
+    });
+
+    // Add button to the page
+    document.body.appendChild(startButton);
+    console.log('Gyroscope start button created for mobile device');
   }
 
   /**
@@ -429,6 +499,13 @@ export class CameraPanController {
    */
   public async requestGyroscopePermissionPublic(): Promise<boolean> {
     return await this.requestGyroscopePermission();
+  }
+
+  /**
+   * Create gyroscope start button manually (for testing)
+   */
+  public createStartButton(): void {
+    this.createGyroscopeStartButton();
   }
 
   /**
