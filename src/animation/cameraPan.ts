@@ -399,8 +399,9 @@ export class CameraPanController {
     const relativeBeta = beta - this.baseOrientation.x;
     const relativeGamma = gamma - this.baseOrientation.z;
 
-    // Apply high sensitivity directly to raw gyroscope input
-    const gyroSensitivity = 0.1; // Much stronger than mouse sensitivity
+    // Apply gyroscope sensitivity based on default sensitivity * calibration factor
+    const gyroCalibrationFactor = 500; // Calibration factor for gyroscope
+    const gyroSensitivity = this.config.sensitivity * gyroCalibrationFactor;
     
     if (this.config.enableHorizontalRotation) {
       // Use gamma (roll) for horizontal rotation (left/right)
