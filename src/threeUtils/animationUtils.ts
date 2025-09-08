@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTF } from 'three-stdlib';
-import { StateTransition, EasingFunction } from './types';
-import { easingFunctions } from './easing';
+import { StateTransition } from './types';
+import { easingFunctions, EasingFunction } from './easing';
 
 /**
  * Find the states animation clip from GLTF animations
@@ -18,10 +18,10 @@ export function findStatesClip(gltf: GLTF): THREE.AnimationClip | null {
   if (!statesClip && gltf.animations.length > 0) {
     // Use the first animation as fallback
     statesClip = gltf.animations[0];
-    console.log('Using first available animation as States clip:', statesClip.name);
+    console.log('Using first available animation as States clip:', statesClip?.name);
   }
   
-  return statesClip;
+  return statesClip || null;
 }
 
 /**
@@ -33,13 +33,23 @@ export function createStateActions(mixer: THREE.AnimationMixer, statesClip: THRE
   console.log('Found States clip with', statesClip.duration, 'seconds duration');
   console.log('States clip tracks:', statesClip.tracks.length);
   
-  // Determine states from actual keyframe times on the first track
-  const firstTrack = statesClip.tracks[0];
-  const keyframeTimes = firstTrack?.times ?? [];
+  // Collect all unique keyframe times from all tracks
+  const allKeyframeTimes = new Set<number>();
+  
+  statesClip.tracks.forEach((track, trackIndex) => {
+    console.log(`Track ${trackIndex}: ${track.name} - ${track.times.length} keyframes`);
+    track.times.forEach(time => {
+      allKeyframeTimes.add(time);
+    });
+  });
+  
+  // Convert to sorted array
+  const keyframeTimes = Array.from(allKeyframeTimes).sort((a, b) => a - b);
   const numStates = keyframeTimes.length;
   
   console.log('Creating', numStates, 'state clips from keyframes');
-  console.log('Keyframe times:', keyframeTimes);
+  console.log('All unique keyframe times:', keyframeTimes);
+  console.log('Total tracks analyzed:', statesClip.tracks.length);
   
   // Create actions for each keyframe/state using the original clip
   for (let i = 0; i < numStates; i++) {
@@ -81,15 +91,11 @@ export function createStateActions(mixer: THREE.AnimationMixer, statesClip: THRE
 export function setInitialState(stateActions: THREE.AnimationAction[]): number {
   let currentState = 0;
   
-  // Set initial state (State 1)
-  if (stateActions.length > 1) {
-    stateActions[1].setEffectiveWeight(1);
-    currentState = 1;
-    console.log('Set initial state to State 1');
-  } else if (stateActions.length > 0) {
+  // Set initial state to State 0 (first state)
+  if (stateActions.length > 0) {
     stateActions[0].setEffectiveWeight(1);
     currentState = 0;
-    console.log('Set initial state to State 0 (only one state available)');
+    console.log('Set initial state to State 0');
   }
   
   console.log('State system ready. Total states:', stateActions.length);
@@ -119,7 +125,7 @@ export function createStateTransition(
 }
 
 /**
- * Update state transition progress
+ * Update state transition progress using exponential easing
  */
 export function updateStateTransition(
   activeTransition: StateTransition,
@@ -154,6 +160,45 @@ export function updateStateTransition(
     
     return { isComplete: false, currentState: activeTransition.fromIndex };
   }
+}
+
+/**
+ * Update state weights using exponential easing towards target state
+ * Uses equation: position += (target - position) * (1 - exp(-speed * dt))
+ */
+export function updateStateWeightsExponential(
+  currentState: number,
+  targetState: number,
+  stateActions: THREE.AnimationAction[],
+  deltaTime: number,
+  speed: number = 5.0
+): number {
+  if (stateActions.length === 0) return currentState;
+  
+  // Clamp target state to valid range
+  const clampedTarget = Math.max(0, Math.min(targetState, stateActions.length - 1));
+  
+  // Calculate exponential interpolation factor
+  const factor = 1 - Math.exp(-speed * deltaTime);
+  
+  // Interpolate current state towards target
+  const newCurrentState = currentState + (clampedTarget - currentState) * factor;
+  
+  // Update all state weights based on the interpolated position
+  stateActions.forEach((action, index) => {
+    const distance = Math.abs(index - newCurrentState);
+    
+    if (distance < 1.0) {
+      // Use smooth falloff for nearby states
+      const weight = Math.max(0, 1 - distance);
+      action.setEffectiveWeight(weight);
+    } else {
+      // Zero weight for distant states
+      action.setEffectiveWeight(0);
+    }
+  });
+  
+  return newCurrentState;
 }
 
 /**
@@ -298,18 +343,27 @@ export function createDebugUtils(
         console.log('Tracks:', clip.tracks.length);
         
         if (clip.tracks.length > 0) {
-          const firstTrack = clip.tracks[0];
-          console.log('First track:', firstTrack.name);
-          console.log('Keyframe times:', firstTrack.times.slice(0, 10)); // First 10 keyframes
-          console.log('Total keyframes:', firstTrack.times.length);
+          // Collect all unique keyframe times from all tracks
+          const allKeyframeTimes = new Set<number>();
           
-          // Check if our frame times match any keyframe times
-          const frameRate = 30;
-          for (let i = 0; i < 5; i++) {
-            const frameTime = i / frameRate;
-            const closestKeyframe = firstTrack.times.find(time => Math.abs(time - frameTime) < 0.001);
-            console.log(`Frame ${i} (time ${frameTime}): closest keyframe at ${closestKeyframe || 'none'}`);
-          }
+          clip.tracks.forEach((track, trackIndex) => {
+            console.log(`Track ${trackIndex}: ${track.name} - ${track.times.length} keyframes`);
+            track.times.forEach(time => {
+              allKeyframeTimes.add(time);
+            });
+          });
+          
+          const uniqueKeyframeTimes = Array.from(allKeyframeTimes).sort((a, b) => a - b);
+          console.log('All unique keyframe times:', uniqueKeyframeTimes);
+          console.log('Total unique keyframes:', uniqueKeyframeTimes.length);
+          console.log('Total states created:', stateActions.length);
+          
+          // Show keyframe distribution across tracks
+          console.log('\nKeyframe distribution:');
+          clip.tracks.forEach((track, trackIndex) => {
+            const timesStr = Array.from(track.times).map((t: number) => t.toFixed(3)).join(', ');
+            console.log(`  Track ${trackIndex} (${track.name}): ${track.times.length} keyframes at times [${timesStr}]`);
+          });
         }
       } else {
         console.warn('No actions available for keyframe checking');

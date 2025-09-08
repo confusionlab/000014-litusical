@@ -16,6 +16,7 @@ import {
   createStateActions,
   setInitialState,
   updateStateTransition,
+  updateStateWeightsExponential,
   goToState,
   createDebugUtils,
   setupKeyboardControls
@@ -46,6 +47,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   let mixer: THREE.AnimationMixer | null = null;
   let stateActions: THREE.AnimationAction[] = [];
   let currentState = 0;
+  let targetState = 0;
   let activeTransition: StateTransition | null = null;
   let camera: THREE.PerspectiveCamera;
   let cameraPanController: CameraPanController | null = null;
@@ -152,19 +154,14 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     throw new Error('Failed to load GLB model. Camera animation requires a valid GLB file.');
   }
 
-  // State transition function
-  function go(fromIndex: number, toIndex: number, duration: number = 1.0, easingFn = easingFunctions.easeInOut): void {
-    // Cancel existing transition
-    if (activeTransition && activeTransition.isActive) {
-      console.log('Cancelling existing transition');
-      activeTransition.isActive = false;
-      activeTransition = null;
-    }
+  // Target state management functions
+  function setTargetState(newTargetState: number): void {
+    targetState = newTargetState;
+    console.log(`Target state set to: ${targetState}`);
+  }
 
-    const transition = goToState(fromIndex, toIndex, stateActions, duration, easingFn, clock.getElapsedTime());
-    if (transition) {
-      activeTransition = transition;
-    }
+  function getCurrentState(): number {
+    return currentState;
   }
 
   // Animation loop
@@ -184,15 +181,15 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
       cameraPanController.update();
     }
 
-    // Handle active transition
-    if (activeTransition && activeTransition.isActive) {
-      const result = updateStateTransition(activeTransition, stateActions, elapsedTime);
-      
-      if (result.isComplete) {
-        currentState = result.currentState;
-        activeTransition.isActive = false;
-        activeTransition = null;
-      }
+    // Update state weights using exponential easing towards target state
+    if (stateActions.length > 0) {
+      currentState = updateStateWeightsExponential(
+        currentState,
+        targetState,
+        stateActions,
+        deltaTime,
+        1.0 // speed parameter (5x slower than before)
+      );
     }
 
     // Render the scene
@@ -210,9 +207,8 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   // Setup keyboard controls
   const cleanupKeyboard = setupKeyboardControls(
     stateActions,
-    () => currentState,
-    go,
-    easingFunctions.easeInOut
+    getCurrentState,
+    setTargetState
   );
 
   // Create debug utilities
@@ -224,9 +220,11 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   );
 
   // Expose functions globally for testing
-  (window as any).go = go;
+  (window as any).setTargetState = setTargetState;
+  (window as any).getCurrentState = getCurrentState;
   (window as any).easingFunctions = easingFunctions;
   (window as any).currentState = () => currentState;
+  (window as any).targetState = () => targetState;
   (window as any).numStates = () => stateActions.length;
   (window as any).debugStates = debugUtils.debugStates;
   (window as any).testState = debugUtils.testState;

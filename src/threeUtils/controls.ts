@@ -2,30 +2,33 @@ import * as THREE from 'three';
 import { EasingFunction } from './easing';
 
 /**
- * Keyboard controls for state transitions
+ * Keyboard controls for state transitions using targetState system
  */
 export function setupKeyboardControls(
   stateActions: THREE.AnimationAction[],
   getCurrentState: () => number,
-  goToState: (fromIndex: number, toIndex: number, duration?: number, easingFn?: EasingFunction) => void,
-  easingFn: EasingFunction
+  setTargetState: (targetState: number) => void
 ): () => void {
+  let lastTargetState = 0; // Track the last target state to allow accumulation
+  
   function onKeyDown(event: KeyboardEvent) {
     if (stateActions.length === 0) return;
     
     switch (event.key) {
       case 'ArrowUp':
         event.preventDefault();
-        const nextState = (getCurrentState() + 1) % stateActions.length;
-        goToState(getCurrentState(), nextState, 0.5, easingFn);
-        console.log(`Arrow Up: Transitioning to State ${nextState}`);
+        const nextTarget = Math.min(lastTargetState + 1, stateActions.length - 1);
+        setTargetState(nextTarget);
+        lastTargetState = nextTarget;
+        console.log(`Arrow Up: Setting target state to ${nextTarget} (from current ${getCurrentState()})`);
         break;
         
       case 'ArrowDown':
         event.preventDefault();
-        const prevState = getCurrentState() === 0 ? stateActions.length - 1 : getCurrentState() - 1;
-        goToState(getCurrentState(), prevState, 0.5, easingFn);
-        console.log(`Arrow Down: Transitioning to State ${prevState}`);
+        const prevTarget = Math.max(lastTargetState - 1, 0);
+        setTargetState(prevTarget);
+        lastTargetState = prevTarget;
+        console.log(`Arrow Down: Setting target state to ${prevTarget} (from current ${getCurrentState()})`);
         break;
     }
   }
