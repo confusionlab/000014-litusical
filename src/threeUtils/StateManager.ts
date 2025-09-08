@@ -1,13 +1,17 @@
 import * as THREE from 'three';
 
 /**
- * A reusable state manager that handles exponential easing between discrete states
+ * A reusable state manager that handles smooth ease-in/out transitions between discrete states
+ * using a spring-damper (SmoothDamp) update. Targets can change at any time and the motion remains
+ * smooth without popping, preserving classic ease-in and ease-out characteristics.
  */
 export class StateManager {
   private currentState: number = 0;
   private targetState: number = 0;
   private stateActions: THREE.AnimationAction[] = [];
-  private speed: number = 1.0;
+  // Smoothing params (SmoothDamp-style)
+  private currentVelocity: number = 0;
+  private smoothTime: number = 16// larger = slower response
 
   constructor(
     stateActions: THREE.AnimationAction[],
@@ -17,7 +21,8 @@ export class StateManager {
     this.stateActions = stateActions;
     this.currentState = initialState;
     this.targetState = initialState;
-    this.speed = speed;
+    // For backwards compatibility, interpret the 3rd arg as smoothing time
+    this.smoothTime = Math.max(0.0001, speed);
     
     // Set initial state
     this.setInitialState(initialState);
@@ -50,7 +55,8 @@ export class StateManager {
    * Set the interpolation speed
    */
   setSpeed(speed: number): void {
-    this.speed = speed;
+    // Keep API name but map to smoothing time (bigger value => slower)
+    this.smoothTime = Math.max(0.0001, speed);
   }
 
   /**
@@ -58,12 +64,19 @@ export class StateManager {
    */
   update(deltaTime: number): void {
     if (this.stateActions.length === 0) return;
+    if (!isFinite(deltaTime) || deltaTime <= 0) deltaTime = 0.000001;
 
-    // Calculate exponential interpolation factor
-    const factor = 1 - Math.exp(-this.speed * deltaTime);
-    
-    // Interpolate current state towards target
-    this.currentState = this.currentState + (this.targetState - this.currentState) * factor;
+    // SmoothDamp (critically damped spring) integration
+    // Reference: Unity's Mathf.SmoothDamp implementation
+    const omega = 2 / this.smoothTime; // natural frequency
+    const x = omega * deltaTime;
+    const exp = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+
+    // Track difference and apply damping
+    let change = this.currentState - this.targetState;
+    const temp = (this.currentVelocity + omega * change) * deltaTime;
+    this.currentVelocity = (this.currentVelocity - omega * temp) * exp;
+    this.currentState = this.targetState + (change + temp) * exp;
     
     // Update all state weights based on the interpolated position
     this.stateActions.forEach((action, index) => {
