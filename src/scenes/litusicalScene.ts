@@ -80,7 +80,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
 
     // Initialize camera pan controller
     cameraPanController = createCameraPanController(camera, scene, {
-      sensitivity: 0.002,
+      sensitivity: 0.0005,
       zDepth: 5,
       enableVerticalRotation: true,
       enableHorizontalRotation: true,
@@ -140,7 +140,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
 
     // Initialize camera pan controller for fallback case
     cameraPanController = createCameraPanController(camera, scene, {
-      sensitivity: 0.002,
+      sensitivity: 0.0005,
       zDepth: 5,
       enableVerticalRotation: true,
       enableHorizontalRotation: true,
@@ -244,7 +244,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   console.log('Available easing functions:', Object.keys(easingFunctions));
   console.log('Example: go(0, 1, 2.0, easingFunctions.easeInOut)');
   console.log('Keyboard controls: Arrow Up/Down to cycle through states');
-  console.log('Camera pan controls: Click and drag to rotate camera around anchor point');
+  console.log('Camera pan controls: Hover mouse to rotate camera around anchor point');
   console.log('Camera pan debug: Use cameraPan, enableCameraPan(), disableCameraPan(), resetCameraPan()');
 
   // Start the animation

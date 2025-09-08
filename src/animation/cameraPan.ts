@@ -35,14 +35,10 @@ export class CameraPanController {
   private mousePosition: THREE.Vector2 = new THREE.Vector2();
   private targetRotation: THREE.Euler = new THREE.Euler();
   private currentRotation: THREE.Euler = new THREE.Euler();
-  private isMouseDown: boolean = false;
   private lastMousePosition: THREE.Vector2 = new THREE.Vector2();
   
   // Event listeners for cleanup
   private mouseMoveListener?: (event: MouseEvent) => void;
-  private mouseDownListener?: (event: MouseEvent) => void;
-  private mouseUpListener?: (event: MouseEvent) => void;
-  private contextMenuListener?: (event: Event) => void;
 
   constructor(camera: THREE.Camera, scene: THREE.Scene, config: CameraPanConfig = {}) {
     this.camera = camera;
@@ -50,7 +46,7 @@ export class CameraPanController {
     
     // Set default configuration
     this.config = {
-      sensitivity: config.sensitivity ?? 0.002,
+      sensitivity: config.sensitivity ?? 0.001,
       zDepth: config.zDepth ?? 5,
       enableVerticalRotation: config.enableVerticalRotation ?? true,
       enableHorizontalRotation: config.enableHorizontalRotation ?? true,
@@ -73,51 +69,57 @@ export class CameraPanController {
    * Setup the anchor object for camera rotation
    */
   private setupAnchor(): void {
-    // Store original camera position relative to its parent
-    const originalPosition = this.camera.position.clone();
-    const originalRotation = this.camera.rotation.clone();
-    const originalQuaternion = this.camera.quaternion.clone();
+    // Store original camera world position and rotation
+    const originalWorldPosition = this.camera.getWorldPosition(new THREE.Vector3());
+    const originalWorldRotation = this.camera.getWorldQuaternion(new THREE.Quaternion());
     
     // If camera has a parent, we need to handle it differently
     if (this.camera.parent) {
       // Create anchor as sibling to camera's parent
       this.camera.parent.add(this.anchor);
       
-      // Position anchor at camera's world position
-      this.anchor.position.copy(this.camera.getWorldPosition(new THREE.Vector3()));
-      this.anchor.rotation.setFromQuaternion(this.camera.getWorldQuaternion(new THREE.Quaternion()));
+      // Position anchor at the rotation center (zDepth units behind camera's original position)
+      const forward = new THREE.Vector3(0, 0, 1);
+      forward.applyQuaternion(originalWorldRotation);
+      const anchorPosition = originalWorldPosition.clone().add(forward.multiplyScalar(-this.config.zDepth));
+      
+      this.anchor.position.copy(anchorPosition);
+      this.anchor.rotation.setFromQuaternion(originalWorldRotation);
       
       // Remove camera from its current parent and add to anchor
       this.camera.parent.remove(this.camera);
       this.anchor.add(this.camera);
       
-      // Reset camera position relative to anchor
-      this.camera.position.set(0, 0, 0);
+      // Position camera at zDepth units in front of anchor (preserving original world position)
+      this.camera.position.set(0, 0, this.config.zDepth);
       this.camera.rotation.set(0, 0, 0);
       this.camera.quaternion.set(0, 0, 0, 1);
     } else {
       // Camera has no parent, add anchor to scene
       this.scene.add(this.anchor);
       
-      // Position anchor at camera's world position
-      this.anchor.position.copy(this.camera.position);
-      this.anchor.rotation.copy(this.camera.rotation);
+      // Position anchor at the rotation center (zDepth units behind camera's original position)
+      const forward = new THREE.Vector3(0, 0, 1);
+      forward.applyQuaternion(originalWorldRotation);
+      const anchorPosition = originalWorldPosition.clone().add(forward.multiplyScalar(-this.config.zDepth));
+      
+      this.anchor.position.copy(anchorPosition);
+      this.anchor.rotation.setFromQuaternion(originalWorldRotation);
       
       // Add camera to anchor
       this.anchor.add(this.camera);
       
-      // Reset camera position relative to anchor
-      this.camera.position.set(0, 0, 0);
+      // Position camera at zDepth units in front of anchor (preserving original world position)
+      this.camera.position.set(0, 0, this.config.zDepth);
       this.camera.rotation.set(0, 0, 0);
       this.camera.quaternion.set(0, 0, 0, 1);
     }
     
-    // Position camera at the specified z-depth in front of the anchor
-    this.camera.position.z = this.config.zDepth;
-    
     console.log('Camera pan anchor setup complete');
+    console.log('Original camera world position:', originalWorldPosition);
     console.log('Anchor position:', this.anchor.position);
     console.log('Camera position relative to anchor:', this.camera.position);
+    console.log('New camera world position:', this.camera.getWorldPosition(new THREE.Vector3()));
   }
 
   /**
@@ -147,32 +149,13 @@ export class CameraPanController {
    */
   private setupEventListeners(): void {
     this.mouseMoveListener = (event: MouseEvent) => {
-      if (!this.isEnabled || !this.isMouseDown) return;
+      if (!this.isEnabled) return;
       
       this.handleMouseMove(event);
     };
 
-    this.mouseDownListener = (event: MouseEvent) => {
-      if (!this.isEnabled) return;
-      
-      this.isMouseDown = true;
-      this.lastMousePosition.set(event.clientX, event.clientY);
-      event.preventDefault();
-    };
-
-    this.mouseUpListener = (event: MouseEvent) => {
-      this.isMouseDown = false;
-    };
-
-    this.contextMenuListener = (event: Event) => {
-      event.preventDefault();
-    };
-
     // Add event listeners
     document.addEventListener('mousemove', this.mouseMoveListener);
-    document.addEventListener('mousedown', this.mouseDownListener);
-    document.addEventListener('mouseup', this.mouseUpListener);
-    document.addEventListener('contextmenu', this.contextMenuListener);
   }
 
   /**
@@ -182,35 +165,30 @@ export class CameraPanController {
     if (this.mouseMoveListener) {
       document.removeEventListener('mousemove', this.mouseMoveListener);
     }
-    if (this.mouseDownListener) {
-      document.removeEventListener('mousedown', this.mouseDownListener);
-    }
-    if (this.mouseUpListener) {
-      document.removeEventListener('mouseup', this.mouseUpListener);
-    }
-    if (this.contextMenuListener) {
-      document.removeEventListener('contextmenu', this.contextMenuListener);
-    }
   }
 
   /**
    * Handle mouse movement for camera rotation
    */
   private handleMouseMove(event: MouseEvent): void {
-    const deltaX = event.clientX - this.lastMousePosition.x;
-    const deltaY = event.clientY - this.lastMousePosition.y;
+    // Calculate mouse position relative to screen center
+    const centerX = window.innerWidth / 2;
+    const centerY = window.innerHeight / 2;
+    
+    const deltaX = event.clientX - centerX;
+    const deltaY = event.clientY - centerY;
 
     // Apply sensitivity and inversion
     const horizontalDelta = deltaX * this.config.sensitivity * (this.config.invertHorizontal ? -1 : 1);
     const verticalDelta = deltaY * this.config.sensitivity * (this.config.invertVertical ? -1 : 1);
 
-    // Update target rotation
+    // Update target rotation based on mouse position relative to screen center
     if (this.config.enableHorizontalRotation) {
-      this.targetRotation.y -= horizontalDelta;
+      this.targetRotation.y = horizontalDelta;
     }
     
     if (this.config.enableVerticalRotation) {
-      this.targetRotation.x -= verticalDelta;
+      this.targetRotation.x = verticalDelta;
       
       // Clamp vertical rotation
       this.targetRotation.x = Math.max(
@@ -218,8 +196,6 @@ export class CameraPanController {
         Math.min(this.config.maxVerticalAngle, this.targetRotation.x)
       );
     }
-
-    this.lastMousePosition.set(event.clientX, event.clientY);
   }
 
   /**
