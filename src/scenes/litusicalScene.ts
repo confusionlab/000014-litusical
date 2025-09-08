@@ -81,7 +81,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     // Initialize camera pan controller
     cameraPanController = createCameraPanController(camera, scene, {
       sensitivity: 0.0005,
-      zDepth: 5,
+      zDepth: -10,
       enableVerticalRotation: true,
       enableHorizontalRotation: true,
       maxVerticalAngle: Math.PI / 3,

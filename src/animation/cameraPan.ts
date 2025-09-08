@@ -113,14 +113,14 @@ export class CameraPanController {
       this.cameraAnchor.add(this.camera);
     }
     
-    // Reset camera to neutral position and rotation
-    this.camera.position.set(0, 0, 0);
-    this.camera.rotation.set(0, 0, 0);
-    this.camera.quaternion.set(0, 0, 0, 1);
-    
     // Position cameraAnchor at zDepth units in front of cameraTransform
     this.cameraAnchor.position.set(0, 0, this.config.zDepth);
     this.cameraAnchor.rotation.set(0, 0, 0);
+    
+    // Position camera at -zDepth units behind cameraAnchor to maintain original position
+    this.camera.position.set(0, 0, -this.config.zDepth);
+    this.camera.rotation.set(0, 0, 0);
+    this.camera.quaternion.set(0, 0, 0, 1);
     
     console.log('Camera pan hierarchy setup complete');
     console.log('Original camera world position:', originalWorldPosition);
