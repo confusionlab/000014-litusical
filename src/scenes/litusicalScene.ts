@@ -20,7 +20,9 @@ import {
   goToState,
   createDebugUtils,
   setupKeyboardControls,
-  StateManager
+  StateManager,
+  createScrollStateManager,
+  createDevScrollTargets
 } from '../threeUtils';
 import { CameraPanController, createCameraPanController, DEFAULT_CAMERA_PAN_CONFIG } from '../animation/cameraPan';
 
@@ -51,6 +53,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   let activeTransition: StateTransition | null = null;
   let camera: THREE.PerspectiveCamera;
   let cameraPanController: CameraPanController | null = null;
+  let scrollStateManager: any = null;
   const clock = new THREE.Clock();
 
   // Load the GLB model
@@ -165,6 +168,21 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     return stateManager ? stateManager.getCurrentState() : 0;
   }
 
+  // Initialize scroll state manager
+  scrollStateManager = createScrollStateManager(setTargetState, {
+    threshold: 0.5
+  });
+  scrollStateManager.init();
+
+  // Create dev scroll targets in development mode
+  if (import.meta.env.DEV) {
+    createDevScrollTargets(10);
+    // Refresh the scroll state manager to pick up the new targets
+    setTimeout(() => {
+      scrollStateManager.refresh();
+    }, 100);
+  }
+
   // Animation loop
   function animate() {
     requestAnimationFrame(animate);
@@ -232,6 +250,11 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   (window as any).testFrame = debugUtils.testFrame;
   (window as any).checkKeyframes = debugUtils.checkKeyframes;
   
+  // Expose scroll state manager for testing
+  (window as any).scrollStateManager = scrollStateManager;
+  (window as any).getCurrentScrollTarget = () => scrollStateManager?.getCurrentActiveIndex();
+  (window as any).refreshScrollTargets = () => scrollStateManager?.refresh();
+  
   // Expose camera pan controller for testing
   (window as any).cameraPan = cameraPanController;
   (window as any).enableCameraPan = () => cameraPanController?.enable();
@@ -258,6 +281,20 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
 
   // Start the animation
   animate();
+
+  // Cleanup function for scroll state manager
+  const cleanup = () => {
+    if (scrollStateManager) {
+      scrollStateManager.cleanup();
+    }
+    if (cleanupKeyboard) {
+      cleanupKeyboard();
+    }
+    window.removeEventListener('resize', onWindowResize);
+  };
+
+  // Store cleanup function globally for manual cleanup if needed
+  (window as any).cleanupScene = cleanup;
 
   // Note: Cleanup is handled by the browser when the page unloads
   // For more sophisticated cleanup, you might want to store references
