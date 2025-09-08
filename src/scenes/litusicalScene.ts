@@ -90,9 +90,6 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     cameraPanController.enable();
     console.log('Camera pan controller initialized and enabled');
 
-    // Initialize mixer after model is loaded
-    mixer = new THREE.AnimationMixer(model);
-
     // For now, we'll need to load the GLTF again to get animations
     // This is a limitation of the current modular approach - we need the full GLTF object
     const { GLTFLoader } = await import('three-stdlib');
@@ -101,6 +98,37 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     
     console.log('Available animations:', gltf.animations.map(clip => clip.name));
     
+    // Redirect camera animation tracks to cameraTransform
+    if (cameraPanController) {
+      cameraPanController.redirectCameraAnimation(gltf);
+      
+      // Add cameraTransform to the model so animation mixer can find it
+      const cameraTransform = cameraPanController.getCameraTransform();
+      console.log('CameraTransform before adding to model:', {
+        name: cameraTransform.name,
+        parent: cameraTransform.parent?.name || 'none',
+        position: cameraTransform.position,
+        rotation: cameraTransform.rotation
+      });
+      
+      if (cameraTransform.parent !== model) {
+        // Remove from current parent and add to model
+        if (cameraTransform.parent) {
+          cameraTransform.parent.remove(cameraTransform);
+        }
+        model.add(cameraTransform);
+        console.log('Added cameraTransform to model for animation binding');
+        console.log('CameraTransform after adding to model:', {
+          name: cameraTransform.name,
+          parent: cameraTransform.parent?.name || 'none',
+          modelChildren: model.children.map(child => child.name || 'unnamed')
+        });
+      }
+    }
+
+    // Initialize mixer AFTER cameraTransform is added to model
+    mixer = new THREE.AnimationMixer(model);
+    
     // Find the states clip and create state actions
     const statesClip = findStatesClip(gltf);
     
@@ -108,17 +136,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
       stateActions = createStateActions(mixer, statesClip);
       currentState = setInitialState(stateActions);
     } else {
-      console.warn('No suitable animation clip found or mixer not available');
-      console.log('Available animation names:', gltf.animations.map(clip => clip.name));
-      
-      // Fallback: try to use the first available animation
-      if (gltf.animations.length > 0 && mixer) {
-        console.log('Using first available animation as fallback:', gltf.animations[0].name);
-        const fallbackAction = mixer.clipAction(gltf.animations[0]);
-        fallbackAction.play();
-      } else {
-        console.warn('No animations available in GLB file');
-      }
+      throw new Error('No suitable animation clip found or mixer not available');
     }
 
     // Center and scale the model
@@ -130,25 +148,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     console.log('GLB model loaded successfully');
   } catch (error) {
     console.error('Error loading GLB model:', error);
-    
-    // Fallback: create a simple cube if model fails to load
-    model = createFallbackModel();
-    scene.add(model);
-    camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
-    camera.position.set(0, 0, 5);
-    camera.lookAt(0, 0, 0);
-
-    // Initialize camera pan controller for fallback case
-    cameraPanController = createCameraPanController(camera, scene, {
-      sensitivity: 0.0005,
-      zDepth: 5,
-      enableVerticalRotation: true,
-      enableHorizontalRotation: true,
-      maxVerticalAngle: Math.PI / 3,
-      minVerticalAngle: -Math.PI / 3,
-    });
-    cameraPanController.enable();
-    console.log('Camera pan controller initialized for fallback case');
+    throw new Error('Failed to load GLB model. Camera animation requires a valid GLB file.');
   }
 
   // State transition function
@@ -238,6 +238,8 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   (window as any).enableCameraPan = () => cameraPanController?.enable();
   (window as any).disableCameraPan = () => cameraPanController?.disable();
   (window as any).resetCameraPan = () => cameraPanController?.reset();
+  (window as any).cameraTransform = () => cameraPanController?.getCameraTransform();
+  (window as any).cameraAnchor = () => cameraPanController?.getCameraAnchor();
 
   console.log('State animation system ready!');
   console.log('Use go(fromIndex, toIndex, duration, easingFn) to transition between states');
@@ -245,7 +247,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   console.log('Example: go(0, 1, 2.0, easingFunctions.easeInOut)');
   console.log('Keyboard controls: Arrow Up/Down to cycle through states');
   console.log('Camera pan controls: Hover mouse to rotate camera around anchor point');
-  console.log('Camera pan debug: Use cameraPan, enableCameraPan(), disableCameraPan(), resetCameraPan()');
+  console.log('Camera pan debug: Use cameraPan, enableCameraPan(), disableCameraPan(), resetCameraPan(), cameraTransform(), cameraAnchor()');
 
   // Start the animation
   animate();

@@ -59,8 +59,6 @@ export function createStateActions(mixer: THREE.AnimationMixer, statesClip: THRE
     // Start with zero weight; weights will be blended externally
     action.setEffectiveWeight(0);
     
-    // Debug: Log keyframe data for this state
-    logKeyframeAnalysis(action, i, frameTime);
     
     stateActions.push(action);
     
@@ -76,68 +74,6 @@ export function createStateActions(mixer: THREE.AnimationMixer, statesClip: THRE
   return stateActions;
 }
 
-/**
- * Log detailed keyframe analysis for debugging
- */
-function logKeyframeAnalysis(action: THREE.AnimationAction, stateIndex: number, frameTime: number): void {
-  console.log(`=== State ${stateIndex} Keyframe Analysis (time: ${frameTime}) ===`);
-  const clip = action.getClip();
-  console.log(`Clip: ${clip.name}, Duration: ${clip.duration}, Tracks: ${clip.tracks.length}`);
-  
-  clip.tracks.forEach((track, trackIndex) => {
-    console.log(`Track ${trackIndex}: ${track.name}`);
-    console.log(`  - Track type: ${track.constructor.name}`);
-    console.log(`  - Times: [${track.times.slice(0, 5).join(', ')}${track.times.length > 5 ? '...' : ''}] (${track.times.length} total)`);
-    console.log(`  - Values: [${track.values.slice(0, 10).join(', ')}${track.values.length > 10 ? '...' : ''}] (${track.values.length} total)`);
-    
-    // Determine the correct number of values per keyframe based on track type
-    let valuesPerKeyframe = 1;
-    if (track.name.includes('.position') || track.name.includes('.scale')) {
-      valuesPerKeyframe = 3; // x, y, z
-    } else if (track.name.includes('.quaternion')) {
-      valuesPerKeyframe = 4; // x, y, z, w (quaternion)
-    } else if (track.name.includes('.morphTargetInfluences')) {
-      valuesPerKeyframe = track.values.length / track.times.length; // Variable based on morph targets
-    }
-    
-    console.log(`  - Values per keyframe: ${valuesPerKeyframe}`);
-    console.log(`  - Total keyframes: ${track.times.length}`);
-    
-    // Find the closest keyframe to our frame time
-    let closestIndex = -1;
-    let closestTime = Infinity;
-    for (let j = 0; j < track.times.length; j++) {
-      const timeDiff = Math.abs(track.times[j] - frameTime);
-      if (timeDiff < closestTime) {
-        closestTime = timeDiff;
-        closestIndex = j;
-      }
-    }
-    
-    if (closestIndex >= 0) {
-      const keyframeTime = track.times[closestIndex];
-      const startValueIndex = closestIndex * valuesPerKeyframe;
-      const endValueIndex = startValueIndex + valuesPerKeyframe;
-      const keyframeValues = track.values.slice(startValueIndex, endValueIndex);
-      
-      console.log(`  - Closest keyframe to time ${frameTime}: index ${closestIndex}, time ${keyframeTime}`);
-      console.log(`  - Keyframe values: [${keyframeValues.join(', ')}]`);
-      
-      // Show formatted values based on track type
-      if (track.name.includes('.position')) {
-        console.log(`  - Position at frame ${stateIndex}: x=${keyframeValues[0]}, y=${keyframeValues[1]}, z=${keyframeValues[2]}`);
-      } else if (track.name.includes('.quaternion')) {
-        console.log(`  - Rotation at frame ${stateIndex}: x=${keyframeValues[0]}, y=${keyframeValues[1]}, z=${keyframeValues[2]}, w=${keyframeValues[3]}`);
-      } else if (track.name.includes('.scale')) {
-        console.log(`  - Scale at frame ${stateIndex}: x=${keyframeValues[0]}, y=${keyframeValues[1]}, z=${keyframeValues[2]}`);
-      } else if (track.name.includes('.morphTargetInfluences')) {
-        console.log(`  - Morph targets at frame ${stateIndex}: [${keyframeValues.join(', ')}]`);
-      }
-    } else {
-      console.log(`  - No keyframes found near time ${frameTime}`);
-    }
-  });
-}
 
 /**
  * Set initial state for the animation system

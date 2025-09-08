@@ -29,7 +29,8 @@ export interface CameraPanConfig {
 export class CameraPanController {
   private camera: THREE.Camera;
   private scene: THREE.Scene;
-  private anchor: THREE.Object3D;
+  private cameraTransform: THREE.Object3D;
+  private cameraAnchor: THREE.Object3D;
   private config: Required<CameraPanConfig>;
   private isEnabled: boolean = false;
   private mousePosition: THREE.Vector2 = new THREE.Vector2();
@@ -56,70 +57,78 @@ export class CameraPanController {
       invertVertical: config.invertVertical ?? false,
     };
 
-    // Create anchor object for rotation
-    this.anchor = new THREE.Object3D();
-    this.setupAnchor();
+    // Create three-layer hierarchy: cameraTransform -> cameraAnchor -> camera
+    this.cameraTransform = new THREE.Object3D();
+    this.cameraTransform.name = 'cameraTransform';
+    this.cameraAnchor = new THREE.Object3D();
+    this.cameraAnchor.name = 'cameraAnchor';
+    this.setupHierarchy();
     
     // Initialize rotation values
-    this.targetRotation.copy(this.camera.rotation);
-    this.currentRotation.copy(this.camera.rotation);
+    this.targetRotation.set(0, 0, 0);
+    this.currentRotation.set(0, 0, 0);
   }
 
   /**
-   * Setup the anchor object for camera rotation
+   * Setup the three-layer hierarchy: cameraTransform -> cameraAnchor -> camera
    */
-  private setupAnchor(): void {
+  private setupHierarchy(): void {
     // Store original camera world position and rotation
     const originalWorldPosition = this.camera.getWorldPosition(new THREE.Vector3());
     const originalWorldRotation = this.camera.getWorldQuaternion(new THREE.Quaternion());
     
-    // If camera has a parent, we need to handle it differently
-    if (this.camera.parent) {
-      // Create anchor as sibling to camera's parent
-      this.camera.parent.add(this.anchor);
-      
-      // Position anchor at the rotation center (zDepth units behind camera's original position)
-      const forward = new THREE.Vector3(0, 0, 1);
-      forward.applyQuaternion(originalWorldRotation);
-      const anchorPosition = originalWorldPosition.clone().add(forward.multiplyScalar(-this.config.zDepth));
-      
-      this.anchor.position.copy(anchorPosition);
-      this.anchor.rotation.setFromQuaternion(originalWorldRotation);
-      
-      // Remove camera from its current parent and add to anchor
-      this.camera.parent.remove(this.camera);
-      this.anchor.add(this.camera);
-      
-      // Position camera at zDepth units in front of anchor (preserving original world position)
-      this.camera.position.set(0, 0, this.config.zDepth);
-      this.camera.rotation.set(0, 0, 0);
-      this.camera.quaternion.set(0, 0, 0, 1);
-    } else {
-      // Camera has no parent, add anchor to scene
-      this.scene.add(this.anchor);
-      
-      // Position anchor at the rotation center (zDepth units behind camera's original position)
-      const forward = new THREE.Vector3(0, 0, 1);
-      forward.applyQuaternion(originalWorldRotation);
-      const anchorPosition = originalWorldPosition.clone().add(forward.multiplyScalar(-this.config.zDepth));
-      
-      this.anchor.position.copy(anchorPosition);
-      this.anchor.rotation.setFromQuaternion(originalWorldRotation);
-      
-      // Add camera to anchor
-      this.anchor.add(this.camera);
-      
-      // Position camera at zDepth units in front of anchor (preserving original world position)
-      this.camera.position.set(0, 0, this.config.zDepth);
-      this.camera.rotation.set(0, 0, 0);
-      this.camera.quaternion.set(0, 0, 0, 1);
+    // Find the model that contains the camera (for animation binding)
+    let modelParent = this.camera.parent;
+    while (modelParent && modelParent !== this.scene) {
+      if (modelParent.name && modelParent.name !== 'Camera') {
+        break; // Found the model
+      }
+      modelParent = modelParent.parent;
     }
     
-    console.log('Camera pan anchor setup complete');
+    // If camera has a parent, we need to handle it differently
+    if (this.camera.parent) {
+      // Create cameraTransform as sibling to camera's parent
+      this.camera.parent.add(this.cameraTransform);
+      
+      // Position cameraTransform at camera's original world position
+      this.cameraTransform.position.copy(originalWorldPosition);
+      this.cameraTransform.rotation.setFromQuaternion(originalWorldRotation);
+      
+      // Remove camera from its current parent and add to hierarchy
+      this.camera.parent.remove(this.camera);
+      this.cameraTransform.add(this.cameraAnchor);
+      this.cameraAnchor.add(this.camera);
+      
+    } else {
+      // Camera has no parent, add cameraTransform to scene
+      this.scene.add(this.cameraTransform);
+      
+      // Position cameraTransform at camera's original world position
+      this.cameraTransform.position.copy(originalWorldPosition);
+      this.cameraTransform.rotation.setFromQuaternion(originalWorldRotation);
+      
+      // Add camera to hierarchy
+      this.cameraTransform.add(this.cameraAnchor);
+      this.cameraAnchor.add(this.camera);
+    }
+    
+    // Reset camera to neutral position and rotation
+    this.camera.position.set(0, 0, 0);
+    this.camera.rotation.set(0, 0, 0);
+    this.camera.quaternion.set(0, 0, 0, 1);
+    
+    // Position cameraAnchor at zDepth units in front of cameraTransform
+    this.cameraAnchor.position.set(0, 0, this.config.zDepth);
+    this.cameraAnchor.rotation.set(0, 0, 0);
+    
+    console.log('Camera pan hierarchy setup complete');
     console.log('Original camera world position:', originalWorldPosition);
-    console.log('Anchor position:', this.anchor.position);
-    console.log('Camera position relative to anchor:', this.camera.position);
-    console.log('New camera world position:', this.camera.getWorldPosition(new THREE.Vector3()));
+    console.log('CameraTransform position:', this.cameraTransform.position);
+    console.log('CameraAnchor position relative to CameraTransform:', this.cameraAnchor.position);
+    console.log('Camera position relative to CameraAnchor:', this.camera.position);
+    console.log('Final camera world position:', this.camera.getWorldPosition(new THREE.Vector3()));
+    console.log('CameraTransform parent:', this.cameraTransform.parent?.name || 'scene');
   }
 
   /**
@@ -209,8 +218,8 @@ export class CameraPanController {
     this.currentRotation.y += (this.targetRotation.y - this.currentRotation.y) * 0.1;
     this.currentRotation.z += (this.targetRotation.z - this.currentRotation.z) * 0.1;
 
-    // Apply rotation to anchor
-    this.anchor.rotation.copy(this.currentRotation);
+    // Apply rotation to cameraAnchor
+    this.cameraAnchor.rotation.copy(this.currentRotation);
   }
 
   /**
@@ -234,15 +243,158 @@ export class CameraPanController {
   public reset(): void {
     this.targetRotation.set(0, 0, 0);
     this.currentRotation.set(0, 0, 0);
-    this.anchor.rotation.set(0, 0, 0);
+    this.cameraAnchor.rotation.set(0, 0, 0);
     console.log('Camera pan rotation reset');
   }
 
   /**
-   * Get the anchor object (useful for debugging or advanced usage)
+   * Get the cameraTransform object (useful for debugging or advanced usage)
    */
-  public getAnchor(): THREE.Object3D {
-    return this.anchor;
+  public getCameraTransform(): THREE.Object3D {
+    return this.cameraTransform;
+  }
+
+  /**
+   * Get the cameraAnchor object (useful for debugging or advanced usage)
+   */
+  public getCameraAnchor(): THREE.Object3D {
+    return this.cameraAnchor;
+  }
+
+  /**
+   * Redirect camera animation tracks to cameraTransform
+   * This should be called after the camera pan controller is set up
+   */
+  public redirectCameraAnimation(gltf: any): void {
+    if (!gltf || !gltf.animations) {
+      console.warn('No GLTF animations found to redirect');
+      return;
+    }
+
+    const cameraName = this.camera.name || 'Camera';
+    console.log(`Redirecting camera animation tracks from '${cameraName}' to cameraTransform`);
+
+    gltf.animations.forEach((clip: THREE.AnimationClip) => {
+      clip.tracks.forEach((track: THREE.KeyframeTrack) => {
+        // Check if this track targets the camera
+        if (track.name.includes(cameraName)) {
+          // Replace the camera name with cameraTransform in the track name
+          const newTrackName = track.name.replace(cameraName, 'cameraTransform');
+          track.name = newTrackName;
+          console.log(`Redirected track: ${track.name}`);
+        }
+      });
+    });
+
+    console.log('Camera animation redirection complete');
+    
+    // Log cameraTransform keyframes for all states
+    this.logCameraTransformKeyframes(gltf);
+  }
+
+  /**
+   * Log cameraTransform keyframes for all available states
+   */
+  private logCameraTransformKeyframes(gltf: any): void {
+    console.log('=== CameraTransform Keyframes Analysis ===');
+    
+    if (!gltf || !gltf.animations) {
+      console.warn('No GLTF animations found for keyframe analysis');
+      return;
+    }
+
+    // Find animation clips that contain cameraTransform tracks
+    const cameraTransformClips = gltf.animations.filter((clip: THREE.AnimationClip) => 
+      clip.tracks.some((track: THREE.KeyframeTrack) => track.name.includes('cameraTransform'))
+    );
+
+    if (cameraTransformClips.length === 0) {
+      console.warn('No animation clips found with cameraTransform tracks');
+      return;
+    }
+
+    cameraTransformClips.forEach((clip: THREE.AnimationClip, clipIndex: number) => {
+      console.log(`\n--- Animation Clip ${clipIndex}: "${clip.name}" ---`);
+      console.log(`Duration: ${clip.duration}s, Tracks: ${clip.tracks.length}`);
+
+      // Find cameraTransform tracks
+      const cameraTracks = clip.tracks.filter((track: THREE.KeyframeTrack) => 
+        track.name.includes('cameraTransform')
+      );
+
+      if (cameraTracks.length === 0) {
+        console.log('No cameraTransform tracks found in this clip');
+        return;
+      }
+
+      // Get keyframe times from the first track (assuming all tracks have same timing)
+      const firstTrack = cameraTracks[0];
+      const keyframeTimes = firstTrack.times;
+      const numStates = keyframeTimes.length;
+
+      console.log(`Found ${numStates} keyframes (states) for cameraTransform`);
+      console.log(`Keyframe times: [${Array.from(keyframeTimes).map(t => t.toFixed(3)).join(', ')}]`);
+
+      // Analyze each state
+      for (let stateIndex = 0; stateIndex < numStates; stateIndex++) {
+        const frameTime = keyframeTimes[stateIndex];
+        console.log(`\n  State ${stateIndex} (time: ${frameTime.toFixed(3)}s):`);
+
+        // Extract position and rotation for this state
+        let position = { x: 0, y: 0, z: 0 };
+        let rotation = { x: 0, y: 0, z: 0, w: 1 };
+
+        cameraTracks.forEach((track: THREE.KeyframeTrack) => {
+          const valuesPerKeyframe = this.getValuesPerKeyframe(track);
+          const startValueIndex = stateIndex * valuesPerKeyframe;
+          const endValueIndex = startValueIndex + valuesPerKeyframe;
+          const keyframeValues = track.values.slice(startValueIndex, endValueIndex);
+
+          if (track.name.includes('.position')) {
+            position = {
+              x: keyframeValues[0] || 0,
+              y: keyframeValues[1] || 0,
+              z: keyframeValues[2] || 0
+            };
+          } else if (track.name.includes('.quaternion')) {
+            rotation = {
+              x: keyframeValues[0] || 0,
+              y: keyframeValues[1] || 0,
+              z: keyframeValues[2] || 0,
+              w: keyframeValues[3] || 1
+            };
+          }
+        });
+
+        // Convert quaternion to Euler for easier reading
+        const euler = new THREE.Euler().setFromQuaternion(new THREE.Quaternion(rotation.x, rotation.y, rotation.z, rotation.w));
+        const eulerDegrees = {
+          x: THREE.MathUtils.radToDeg(euler.x),
+          y: THREE.MathUtils.radToDeg(euler.y),
+          z: THREE.MathUtils.radToDeg(euler.z)
+        };
+
+        console.log(`    Position: x=${position.x.toFixed(3)}, y=${position.y.toFixed(3)}, z=${position.z.toFixed(3)}`);
+        console.log(`    Rotation (Euler): x=${eulerDegrees.x.toFixed(1)}°, y=${eulerDegrees.y.toFixed(1)}°, z=${eulerDegrees.z.toFixed(1)}°`);
+        console.log(`    Rotation (Quaternion): x=${rotation.x.toFixed(3)}, y=${rotation.y.toFixed(3)}, z=${rotation.z.toFixed(3)}, w=${rotation.w.toFixed(3)}`);
+      }
+    });
+
+    console.log('\n=== End CameraTransform Keyframes Analysis ===');
+  }
+
+  /**
+   * Get the number of values per keyframe for a given track
+   */
+  private getValuesPerKeyframe(track: THREE.KeyframeTrack): number {
+    if (track.name.includes('.position') || track.name.includes('.scale')) {
+      return 3; // x, y, z
+    } else if (track.name.includes('.quaternion')) {
+      return 4; // x, y, z, w
+    } else if (track.name.includes('.morphTargetInfluences')) {
+      return track.values.length / track.times.length; // Variable based on morph targets
+    }
+    return 1; // Default to 1 value per keyframe
   }
 
   /**
@@ -251,12 +403,13 @@ export class CameraPanController {
   public dispose(): void {
     this.disable();
     
-    // Remove camera from anchor and restore to scene
-    this.anchor.remove(this.camera);
+    // Remove camera from hierarchy and restore to scene
+    this.cameraAnchor.remove(this.camera);
+    this.cameraTransform.remove(this.cameraAnchor);
     this.scene.add(this.camera);
     
-    // Remove anchor from scene
-    this.scene.remove(this.anchor);
+    // Remove cameraTransform from scene
+    this.scene.remove(this.cameraTransform);
     
     console.log('Camera pan controller disposed');
   }
