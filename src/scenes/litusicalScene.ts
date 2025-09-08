@@ -240,6 +240,10 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   (window as any).resetCameraPan = () => cameraPanController?.reset();
   (window as any).cameraTransform = () => cameraPanController?.getCameraTransform();
   (window as any).cameraAnchor = () => cameraPanController?.getCameraAnchor();
+  (window as any).enableGyroscope = () => cameraPanController?.enableGyroscope();
+  (window as any).disableGyroscope = () => cameraPanController?.disableGyroscope();
+  (window as any).isGyroscopeActive = () => cameraPanController?.isGyroscopeActive();
+  (window as any).isGyroscopeSupported = () => cameraPanController?.isGyroscopeSupported();
 
   console.log('State animation system ready!');
   console.log('Use go(fromIndex, toIndex, duration, easingFn) to transition between states');
@@ -248,6 +252,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   console.log('Keyboard controls: Arrow Up/Down to cycle through states');
   console.log('Camera pan controls: Hover mouse to rotate camera around anchor point');
   console.log('Camera pan debug: Use cameraPan, enableCameraPan(), disableCameraPan(), resetCameraPan(), cameraTransform(), cameraAnchor()');
+  console.log('Gyroscope controls: Use enableGyroscope(), disableGyroscope(), isGyroscopeActive(), isGyroscopeSupported()');
 
   // Start the animation
   animate();

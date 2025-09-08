@@ -20,6 +20,10 @@ export interface CameraPanConfig {
   invertHorizontal?: boolean;
   /** Whether to invert vertical rotation (default: false) */
   invertVertical?: boolean;
+  /** Whether to enable gyroscope controls for mobile (default: true) */
+  enableGyroscope?: boolean;
+  /** Gyroscope sensitivity multiplier (default: 1.0) */
+  gyroscopeSensitivity?: number;
 }
 
 /**
@@ -38,8 +42,15 @@ export class CameraPanController {
   private currentRotation: THREE.Euler = new THREE.Euler();
   private lastMousePosition: THREE.Vector2 = new THREE.Vector2();
   
+  // Gyroscope state
+  private gyroscopeSupported: boolean = false;
+  private gyroscopeEnabled: boolean = false;
+  private baseOrientation: THREE.Euler = new THREE.Euler();
+  private currentOrientation: THREE.Euler = new THREE.Euler();
+  
   // Event listeners for cleanup
   private mouseMoveListener?: (event: MouseEvent) => void;
+  private orientationChangeListener?: (event: DeviceOrientationEvent) => void;
 
   constructor(camera: THREE.Camera, scene: THREE.Scene, config: CameraPanConfig = {}) {
     this.camera = camera;
@@ -55,6 +66,8 @@ export class CameraPanController {
       minVerticalAngle: config.minVerticalAngle ?? -Math.PI / 3,
       invertHorizontal: config.invertHorizontal ?? false,
       invertVertical: config.invertVertical ?? false,
+      enableGyroscope: config.enableGyroscope ?? true,
+      gyroscopeSensitivity: config.gyroscopeSensitivity ?? 1.0,
     };
 
     // Create three-layer hierarchy: cameraTransform -> cameraAnchor -> camera
@@ -67,6 +80,9 @@ export class CameraPanController {
     // Initialize rotation values
     this.targetRotation.set(0, 0, 0);
     this.currentRotation.set(0, 0, 0);
+    
+    // Check for gyroscope support
+    this.checkGyroscopeSupport();
   }
 
   /**
@@ -154,25 +170,72 @@ export class CameraPanController {
   }
 
   /**
-   * Setup mouse event listeners
+   * Check if gyroscope is supported and available
+   */
+  private checkGyroscopeSupport(): void {
+    this.gyroscopeSupported = 'DeviceOrientationEvent' in window;
+    
+    if (this.gyroscopeSupported) {
+      console.log('Gyroscope support detected');
+    } else {
+      console.log('Gyroscope not supported, using mouse controls only');
+    }
+  }
+
+  /**
+   * Request gyroscope permission (required on some devices)
+   */
+  private async requestGyroscopePermission(): Promise<boolean> {
+    if (!this.gyroscopeSupported) return false;
+    
+    try {
+      // Request permission for device orientation
+      if ('requestPermission' in DeviceOrientationEvent) {
+        const permission = await (DeviceOrientationEvent as any).requestPermission();
+        return permission === 'granted';
+      }
+      return true; // Permission not required
+    } catch (error) {
+      console.warn('Failed to request gyroscope permission:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Setup mouse and gyroscope event listeners
    */
   private setupEventListeners(): void {
+    // Mouse event listener
     this.mouseMoveListener = (event: MouseEvent) => {
-      if (!this.isEnabled) return;
+      if (!this.isEnabled || this.gyroscopeEnabled) return;
       
       this.handleMouseMove(event);
     };
 
+    // Gyroscope event listener
+    this.orientationChangeListener = (event: DeviceOrientationEvent) => {
+      if (!this.isEnabled || !this.gyroscopeEnabled) return;
+      
+      this.handleOrientationChange(event);
+    };
+
     // Add event listeners
     document.addEventListener('mousemove', this.mouseMoveListener);
+    
+    if (this.gyroscopeSupported && this.config.enableGyroscope) {
+      window.addEventListener('deviceorientation', this.orientationChangeListener);
+    }
   }
 
   /**
-   * Remove mouse event listeners
+   * Remove mouse and gyroscope event listeners
    */
   private removeEventListeners(): void {
     if (this.mouseMoveListener) {
       document.removeEventListener('mousemove', this.mouseMoveListener);
+    }
+    if (this.orientationChangeListener) {
+      window.removeEventListener('deviceorientation', this.orientationChangeListener);
     }
   }
 
@@ -199,6 +262,48 @@ export class CameraPanController {
     
     if (this.config.enableVerticalRotation) {
       this.targetRotation.x = -verticalDelta;
+      
+      // Clamp vertical rotation
+      this.targetRotation.x = Math.max(
+        this.config.minVerticalAngle,
+        Math.min(this.config.maxVerticalAngle, this.targetRotation.x)
+      );
+    }
+  }
+
+  /**
+   * Handle device orientation change for gyroscope control
+   */
+  private handleOrientationChange(event: DeviceOrientationEvent): void {
+    if (!event.alpha && !event.beta && !event.gamma) return;
+
+    // Convert device orientation to Euler angles
+    const alpha = event.alpha ? THREE.MathUtils.degToRad(event.alpha) : 0; // Z-axis (yaw)
+    const beta = event.beta ? THREE.MathUtils.degToRad(event.beta) : 0;   // X-axis (pitch)
+    const gamma = event.gamma ? THREE.MathUtils.degToRad(event.gamma) : 0; // Y-axis (roll)
+
+    // Set base orientation on first reading
+    if (!this.gyroscopeEnabled) {
+      this.baseOrientation.set(beta, alpha, gamma);
+      this.gyroscopeEnabled = true;
+      console.log('Gyroscope enabled, base orientation set');
+      return;
+    }
+
+    // Calculate relative orientation from base
+    const relativeAlpha = alpha - this.baseOrientation.y;
+    const relativeBeta = beta - this.baseOrientation.x;
+    const relativeGamma = gamma - this.baseOrientation.z;
+
+    // Apply sensitivity and inversion
+    const sensitivity = this.config.sensitivity * this.config.gyroscopeSensitivity;
+    
+    if (this.config.enableHorizontalRotation) {
+      this.targetRotation.y = -relativeAlpha * sensitivity * (this.config.invertHorizontal ? -1 : 1);
+    }
+    
+    if (this.config.enableVerticalRotation) {
+      this.targetRotation.x = -relativeBeta * sensitivity * (this.config.invertVertical ? -1 : 1);
       
       // Clamp vertical rotation
       this.targetRotation.x = Math.max(
@@ -260,6 +365,48 @@ export class CameraPanController {
    */
   public getCameraAnchor(): THREE.Object3D {
     return this.cameraAnchor;
+  }
+
+  /**
+   * Enable gyroscope controls (requires user interaction on some devices)
+   */
+  public async enableGyroscope(): Promise<boolean> {
+    if (!this.gyroscopeSupported || !this.config.enableGyroscope) {
+      console.log('Gyroscope not supported or disabled');
+      return false;
+    }
+
+    const hasPermission = await this.requestGyroscopePermission();
+    if (hasPermission) {
+      this.gyroscopeEnabled = true;
+      console.log('Gyroscope controls enabled');
+      return true;
+    } else {
+      console.log('Gyroscope permission denied');
+      return false;
+    }
+  }
+
+  /**
+   * Disable gyroscope controls
+   */
+  public disableGyroscope(): void {
+    this.gyroscopeEnabled = false;
+    console.log('Gyroscope controls disabled');
+  }
+
+  /**
+   * Check if gyroscope is currently enabled
+   */
+  public isGyroscopeActive(): boolean {
+    return this.gyroscopeEnabled;
+  }
+
+  /**
+   * Check if gyroscope is supported on this device
+   */
+  public isGyroscopeSupported(): boolean {
+    return this.gyroscopeSupported;
   }
 
   /**
@@ -439,4 +586,6 @@ export const DEFAULT_CAMERA_PAN_CONFIG: CameraPanConfig = {
   minVerticalAngle: -Math.PI / 3,
   invertHorizontal: false,
   invertVertical: false,
+  enableGyroscope: true,
+  gyroscopeSensitivity: 1.0,
 };
