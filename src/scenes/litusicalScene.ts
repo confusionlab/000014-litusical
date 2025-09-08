@@ -20,6 +20,7 @@ import {
   createDebugUtils,
   setupKeyboardControls
 } from '../threeUtils';
+import { CameraPanController, createCameraPanController, DEFAULT_CAMERA_PAN_CONFIG } from '../animation/cameraPan';
 
 export default async function litusicalScene(container: HTMLElement, assets: AssetManager): Promise<void> {
   // Clear the container
@@ -47,6 +48,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   let currentState = 0;
   let activeTransition: StateTransition | null = null;
   let camera: THREE.PerspectiveCamera;
+  let cameraPanController: CameraPanController | null = null;
   const clock = new THREE.Clock();
 
   // Load the GLB model
@@ -75,6 +77,18 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     console.log('Final camera position:', camera.position);
     console.log('Final camera rotation:', camera.rotation);
     console.log('Camera type:', camera.constructor.name);
+
+    // Initialize camera pan controller
+    cameraPanController = createCameraPanController(camera, scene, {
+      sensitivity: 0.002,
+      zDepth: 5,
+      enableVerticalRotation: true,
+      enableHorizontalRotation: true,
+      maxVerticalAngle: Math.PI / 3,
+      minVerticalAngle: -Math.PI / 3,
+    });
+    cameraPanController.enable();
+    console.log('Camera pan controller initialized and enabled');
 
     // Initialize mixer after model is loaded
     mixer = new THREE.AnimationMixer(model);
@@ -123,6 +137,18 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
     camera.position.set(0, 0, 5);
     camera.lookAt(0, 0, 0);
+
+    // Initialize camera pan controller for fallback case
+    cameraPanController = createCameraPanController(camera, scene, {
+      sensitivity: 0.002,
+      zDepth: 5,
+      enableVerticalRotation: true,
+      enableHorizontalRotation: true,
+      maxVerticalAngle: Math.PI / 3,
+      minVerticalAngle: -Math.PI / 3,
+    });
+    cameraPanController.enable();
+    console.log('Camera pan controller initialized for fallback case');
   }
 
   // State transition function
@@ -150,6 +176,11 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     // Update animation mixer
     if (mixer) {
       mixer.update(deltaTime);
+    }
+
+    // Update camera pan controller
+    if (cameraPanController) {
+      cameraPanController.update();
     }
 
     // Handle active transition
@@ -201,12 +232,20 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   (window as any).testAnimation = debugUtils.testAnimation;
   (window as any).testFrame = debugUtils.testFrame;
   (window as any).checkKeyframes = debugUtils.checkKeyframes;
+  
+  // Expose camera pan controller for testing
+  (window as any).cameraPan = cameraPanController;
+  (window as any).enableCameraPan = () => cameraPanController?.enable();
+  (window as any).disableCameraPan = () => cameraPanController?.disable();
+  (window as any).resetCameraPan = () => cameraPanController?.reset();
 
   console.log('State animation system ready!');
   console.log('Use go(fromIndex, toIndex, duration, easingFn) to transition between states');
   console.log('Available easing functions:', Object.keys(easingFunctions));
   console.log('Example: go(0, 1, 2.0, easingFunctions.easeInOut)');
   console.log('Keyboard controls: Arrow Up/Down to cycle through states');
+  console.log('Camera pan controls: Click and drag to rotate camera around anchor point');
+  console.log('Camera pan debug: Use cameraPan, enableCameraPan(), disableCameraPan(), resetCameraPan()');
 
   // Start the animation
   animate();
