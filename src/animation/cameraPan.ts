@@ -22,8 +22,6 @@ export interface CameraPanConfig {
   invertVertical?: boolean;
   /** Whether to enable gyroscope controls for mobile (default: true) */
   enableGyroscope?: boolean;
-  /** Gyroscope sensitivity multiplier (default: 1.0) */
-  gyroscopeSensitivity?: number;
 }
 
 /**
@@ -67,7 +65,6 @@ export class CameraPanController {
       invertHorizontal: config.invertHorizontal ?? false,
       invertVertical: config.invertVertical ?? false,
       enableGyroscope: config.enableGyroscope ?? true,
-      gyroscopeSensitivity: config.gyroscopeSensitivity ?? 50.0,
     };
 
     // Create three-layer hierarchy: cameraTransform -> cameraAnchor -> camera
@@ -402,15 +399,17 @@ export class CameraPanController {
     const relativeBeta = beta - this.baseOrientation.x;
     const relativeGamma = gamma - this.baseOrientation.z;
 
-    // Apply sensitivity and inversion
-    const sensitivity = this.config.sensitivity * this.config.gyroscopeSensitivity;
+    // Apply high sensitivity directly to raw gyroscope input
+    const gyroSensitivity = 0.1; // Much stronger than mouse sensitivity
     
     if (this.config.enableHorizontalRotation) {
-      this.targetRotation.y = -relativeAlpha * sensitivity * (this.config.invertHorizontal ? -1 : 1);
+      // Use gamma (roll) for horizontal rotation (left/right)
+      this.targetRotation.y = -relativeGamma * gyroSensitivity * (this.config.invertHorizontal ? -1 : 1);
     }
     
     if (this.config.enableVerticalRotation) {
-      this.targetRotation.x = -relativeBeta * sensitivity * (this.config.invertVertical ? -1 : 1);
+      // Use beta (pitch) for vertical rotation (up/down)
+      this.targetRotation.x = -relativeBeta * gyroSensitivity * (this.config.invertVertical ? -1 : 1);
       
       // Clamp vertical rotation
       this.targetRotation.x = Math.max(
@@ -421,13 +420,13 @@ export class CameraPanController {
 
     console.log('Gyroscope data:', {
       alpha: event.alpha,
-      beta: event.beta,
-      gamma: event.gamma,
-      relativeAlpha: relativeAlpha * 180 / Math.PI,
-      relativeBeta: relativeBeta * 180 / Math.PI,
+      beta: event.beta, // Controls up/down
+      gamma: event.gamma, // Controls left/right
+      relativeBeta: relativeBeta * 180 / Math.PI, // Up/down movement
+      relativeGamma: relativeGamma * 180 / Math.PI, // Left/right movement
       targetRotation: {
-        x: this.targetRotation.x * 180 / Math.PI,
-        y: this.targetRotation.y * 180 / Math.PI
+        x: this.targetRotation.x * 180 / Math.PI, // Up/down camera rotation
+        y: this.targetRotation.y * 180 / Math.PI  // Left/right camera rotation
       }
     });
   }
@@ -549,20 +548,6 @@ export class CameraPanController {
     console.log('Gyroscope base orientation reset');
   }
 
-  /**
-   * Set gyroscope sensitivity
-   */
-  public setGyroscopeSensitivity(sensitivity: number): void {
-    this.config.gyroscopeSensitivity = sensitivity;
-    console.log('Gyroscope sensitivity set to:', sensitivity);
-  }
-
-  /**
-   * Get current gyroscope sensitivity
-   */
-  public getGyroscopeSensitivity(): number {
-    return this.config.gyroscopeSensitivity;
-  }
 
   /**
    * Check if gyroscope is currently enabled
@@ -756,5 +741,4 @@ export const DEFAULT_CAMERA_PAN_CONFIG: CameraPanConfig = {
   invertHorizontal: false,
   invertVertical: false,
   enableGyroscope: true,
-  gyroscopeSensitivity: 1.0,
 };

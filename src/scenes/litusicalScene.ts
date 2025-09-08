@@ -87,7 +87,6 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
       maxVerticalAngle: Math.PI / 3,
       minVerticalAngle: -Math.PI / 3,
       enableGyroscope: true,
-      gyroscopeSensitivity: 100.0, // High sensitivity for gyroscope
     });
     cameraPanController.enable();
     console.log('Camera pan controller initialized and enabled');
@@ -249,8 +248,6 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   (window as any).requestGyroscopePermission = () => cameraPanController?.requestGyroscopePermissionPublic();
   (window as any).createStartButton = () => cameraPanController?.createStartButton();
   (window as any).resetGyroscopeBase = () => cameraPanController?.resetGyroscopeBase();
-  (window as any).setGyroscopeSensitivity = (sensitivity: number) => cameraPanController?.setGyroscopeSensitivity(sensitivity);
-  (window as any).getGyroscopeSensitivity = () => cameraPanController?.getGyroscopeSensitivity();
 
   console.log('State animation system ready!');
   console.log('Use go(fromIndex, toIndex, duration, easingFn) to transition between states');
@@ -259,7 +256,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   console.log('Keyboard controls: Arrow Up/Down to cycle through states');
   console.log('Camera pan controls: Hover mouse to rotate camera around anchor point');
   console.log('Camera pan debug: Use cameraPan, enableCameraPan(), disableCameraPan(), resetCameraPan(), cameraTransform(), cameraAnchor()');
-  console.log('Gyroscope controls: Use enableGyroscope(), disableGyroscope(), isGyroscopeActive(), isGyroscopeSupported(), requestGyroscopePermission(), createStartButton(), resetGyroscopeBase(), setGyroscopeSensitivity(sensitivity), getGyroscopeSensitivity()');
+  console.log('Gyroscope controls: Use enableGyroscope(), disableGyroscope(), isGyroscopeActive(), isGyroscopeSupported(), requestGyroscopePermission(), createStartButton(), resetGyroscopeBase()');
 
   // Start the animation
   animate();
