@@ -11,7 +11,7 @@ export class StateManager {
   private stateActions: THREE.AnimationAction[] = [];
   // Smoothing params (SmoothDamp-style)
   private currentVelocity: number = 0;
-  private smoothTime: number = 16// larger = slower response
+  private smoothTime: number = 1// larger = slower response
 
   constructor(
     stateActions: THREE.AnimationAction[],

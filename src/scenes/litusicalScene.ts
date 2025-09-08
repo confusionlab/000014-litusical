@@ -137,7 +137,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     
     if (statesClip && mixer) {
       stateActions = createStateActions(mixer, statesClip);
-      stateManager = new StateManager(stateActions, 0, 1.0); // speed = 1.0 (5x slower)
+      stateManager = new StateManager(stateActions, 0, 0.7); // speed = 1.0 (5x slower)
     } else {
       throw new Error('No suitable animation clip found or mixer not available');
     }
