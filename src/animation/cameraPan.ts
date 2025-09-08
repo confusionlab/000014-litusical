@@ -329,8 +329,9 @@ export class CameraPanController {
     // Add event listeners
     document.addEventListener('mousemove', this.mouseMoveListener);
     
-    if (this.gyroscopeSupported && this.config.enableGyroscope) {
+    if (this.gyroscopeSupported && this.gyroscopeEnabled) {
       window.addEventListener('deviceorientation', this.orientationChangeListener);
+      console.log('Gyroscope event listener added');
     }
   }
 
@@ -390,10 +391,9 @@ export class CameraPanController {
     const gamma = event.gamma ? THREE.MathUtils.degToRad(event.gamma) : 0; // Y-axis (roll)
 
     // Set base orientation on first reading
-    if (!this.gyroscopeEnabled) {
+    if (this.baseOrientation.x === 0 && this.baseOrientation.y === 0 && this.baseOrientation.z === 0) {
       this.baseOrientation.set(beta, alpha, gamma);
-      this.gyroscopeEnabled = true;
-      console.log('Gyroscope enabled, base orientation set');
+      console.log('Gyroscope base orientation set:', this.baseOrientation);
       return;
     }
 
@@ -418,6 +418,18 @@ export class CameraPanController {
         Math.min(this.config.maxVerticalAngle, this.targetRotation.x)
       );
     }
+
+    console.log('Gyroscope data:', {
+      alpha: event.alpha,
+      beta: event.beta,
+      gamma: event.gamma,
+      relativeAlpha: relativeAlpha * 180 / Math.PI,
+      relativeBeta: relativeBeta * 180 / Math.PI,
+      targetRotation: {
+        x: this.targetRotation.x * 180 / Math.PI,
+        y: this.targetRotation.y * 180 / Math.PI
+      }
+    });
   }
 
   /**
@@ -486,6 +498,13 @@ export class CameraPanController {
     const hasPermission = await this.requestGyroscopePermission();
     if (hasPermission) {
       this.gyroscopeEnabled = true;
+      
+      // Add gyroscope event listener if not already added
+      if (this.orientationChangeListener && this.isEnabled) {
+        window.addEventListener('deviceorientation', this.orientationChangeListener);
+        console.log('Gyroscope event listener added after permission granted');
+      }
+      
       console.log('Gyroscope controls enabled');
       return true;
     } else {
@@ -513,7 +532,21 @@ export class CameraPanController {
    */
   public disableGyroscope(): void {
     this.gyroscopeEnabled = false;
+    
+    // Remove gyroscope event listener
+    if (this.orientationChangeListener) {
+      window.removeEventListener('deviceorientation', this.orientationChangeListener);
+    }
+    
     console.log('Gyroscope controls disabled');
+  }
+
+  /**
+   * Reset gyroscope base orientation
+   */
+  public resetGyroscopeBase(): void {
+    this.baseOrientation.set(0, 0, 0);
+    console.log('Gyroscope base orientation reset');
   }
 
   /**
