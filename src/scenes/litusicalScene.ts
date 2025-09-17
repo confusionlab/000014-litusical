@@ -58,25 +58,25 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
 
   // Load the GLB model
   try {
-    model = await loadGLBModel(assets, 'animation.glb');
+    model = await loadGLBModel(assets, 'Book.glb');
     scene.add(model);
-    
+
     console.log('Model added to scene. Scene children count:', scene.children.length);
     console.log('Model children count:', model.children.length);
-    
+
     // Analyze model contents
     const { allObjects, animatedObjects, lights, cameras } = analyzeModel(model);
     console.log('All objects in model:', allObjects);
     console.log('Animated objects:', animatedObjects);
     console.log('Lights in model:', lights);
     console.log('Cameras in model:', cameras);
-    
+
     // Setup lighting
     setupLighting(scene, model);
-    
+
     // Check if the model itself has animations
     console.log('Model animations:', model.animations ? model.animations.length : 'none');
-    
+
     // Setup camera
     camera = setupCamera(scene, model);
     console.log('Final camera position:', camera.position);
@@ -100,14 +100,14 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     // This is a limitation of the current modular approach - we need the full GLTF object
     const { GLTFLoader } = await import('three-stdlib');
     const loader = new GLTFLoader();
-    const gltf = await loader.loadAsync(assets.resolve('animation.glb'));
-    
+    const gltf = await loader.loadAsync(assets.resolve('Book.glb'));
+
     console.log('Available animations:', gltf.animations.map(clip => clip.name));
-    
+
     // Redirect camera animation tracks to cameraTransform
     if (cameraPanController) {
       cameraPanController.redirectCameraAnimation(gltf);
-      
+
       // Add cameraTransform to the model so animation mixer can find it
       const cameraTransform = cameraPanController.getCameraTransform();
       console.log('CameraTransform before adding to model:', {
@@ -116,7 +116,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
         position: cameraTransform.position,
         rotation: cameraTransform.rotation
       });
-      
+
       if (cameraTransform.parent !== model) {
         // Remove from current parent and add to model
         if (cameraTransform.parent) {
@@ -134,10 +134,10 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
 
     // Initialize mixer AFTER cameraTransform is added to model
     mixer = new THREE.AnimationMixer(model);
-    
+
     // Find the states clip and create state actions
     const statesClip = findStatesClip(gltf);
-    
+
     if (statesClip && mixer) {
       stateActions = createStateActions(mixer, statesClip);
       stateManager = new StateManager(stateActions, 0, 0.7); // speed = 1.0 (5x slower)
@@ -229,7 +229,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     stateActions,
     mixer,
     () => stateManager ? stateManager.getCurrentState() : 0,
-    (state: number) => { 
+    (state: number) => {
       if (stateManager) {
         stateManager.setTargetState(state);
       }
@@ -249,12 +249,12 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   (window as any).testAnimation = debugUtils.testAnimation;
   (window as any).testFrame = debugUtils.testFrame;
   (window as any).checkKeyframes = debugUtils.checkKeyframes;
-  
+
   // Expose scroll state manager for testing
   (window as any).scrollStateManager = scrollStateManager;
   (window as any).getCurrentScrollTarget = () => scrollStateManager?.getCurrentActiveIndex();
   (window as any).refreshScrollTargets = () => scrollStateManager?.refresh();
-  
+
   // Expose camera pan controller for testing
   (window as any).cameraPan = cameraPanController;
   (window as any).enableCameraPan = () => cameraPanController?.enable();

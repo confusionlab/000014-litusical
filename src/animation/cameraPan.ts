@@ -579,10 +579,11 @@ export class CameraPanController {
 
     gltf.animations.forEach((clip: THREE.AnimationClip) => {
       clip.tracks.forEach((track: THREE.KeyframeTrack) => {
-        // Check if this track targets the camera
-        if (track.name.includes(cameraName)) {
-          // Replace the camera name with cameraTransform in the track name
-          const newTrackName = track.name.replace(cameraName, 'cameraTransform');
+        // Check if this track targets the camera or cameraTransform001
+        if (track.name.includes(cameraName) || track.name.includes('cameraTransform001')) {
+          // Replace both the camera name and cameraTransform001 with cameraTransform
+          let newTrackName = track.name.replace(cameraName, 'cameraTransform');
+          newTrackName = newTrackName.replace('cameraTransform001', 'cameraTransform');
           track.name = newTrackName;
           console.log(`Redirected track: ${track.name}`);
         }
