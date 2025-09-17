@@ -42,7 +42,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   // Enable shadow mapping for proper light shadows (DISABLED FOR NOW)
   // renderer.shadowMap.enabled = true;
   // renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.setClearColor(0xffffff); // Dark gray background
+  renderer.setClearColor(0x171E32);
   container.appendChild(renderer.domElement);
 
   // State management
@@ -57,8 +57,9 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
   const clock = new THREE.Clock();
 
   // Load the GLB model
+  const glbURL = 'Book.glb';
   try {
-    model = await loadGLBModel(assets, 'Book.glb');
+    model = await loadGLBModel(assets, glbURL);
     scene.add(model);
 
     console.log('Model added to scene. Scene children count:', scene.children.length);
@@ -86,7 +87,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     // Initialize camera pan controller
     cameraPanController = createCameraPanController(camera, scene, {
       sensitivity: 0.0005,
-      zDepth: -10,
+      zDepth: -5,
       enableVerticalRotation: true,
       enableHorizontalRotation: true,
       maxVerticalAngle: Math.PI / 3,
@@ -100,7 +101,7 @@ export default async function litusicalScene(container: HTMLElement, assets: Ass
     // This is a limitation of the current modular approach - we need the full GLTF object
     const { GLTFLoader } = await import('three-stdlib');
     const loader = new GLTFLoader();
-    const gltf = await loader.loadAsync(assets.resolve('Book.glb'));
+    const gltf = await loader.loadAsync(assets.resolve(glbURL));
 
     console.log('Available animations:', gltf.animations.map(clip => clip.name));
 
